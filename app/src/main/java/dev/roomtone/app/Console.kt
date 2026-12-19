@@ -111,6 +111,7 @@ private fun Results(now: Metrics) {
         Listen("Hear it now", treated = false)
         if (p != null) Listen("Hear it with panels", treated = true)
         if (p == null) Design()
+        PanelCount()
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -133,7 +134,7 @@ private fun Results(now: Metrics) {
                 Text("Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 Text(
                     if (Scan.searching) "Trying panel layouts against the acoustic model."
-                    else "Find where ${RoomScene.PANELS} absorbing panels (0.6 m by 1.2 m) help speech most. Windows and doors stay clear.",
+                    else "Find where ${Scan.panels} absorbing panels (0.6 m by 1.2 m) help speech most. Windows and doors stay clear.",
                     fontSize = 16.sp, color = Look.ink,
                 )
             } else {
@@ -185,7 +186,30 @@ private fun Listen(label: String, treated: Boolean) {
     ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = Look.ink) }
 }
 
-/** Starts the layout search and shows its best plan in the room. */
+/** Searches for the best layout with the chosen number of panels and shows it in the room. */
+private fun design(ui: kotlinx.coroutines.CoroutineScope) {
+    val scene = Scan.scene ?: return
+    if (Scan.searching) return
+    Scan.searching = true
+    val count = Scan.panels
+    ui.launch {
+        val found = runCatching { withContext(Dispatchers.Default) { scene.design(count) } }
+            .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
+        val best = found?.plans?.firstOrNull()
+        if (found != null && best != null) {
+            scene.show(best.patches)
+            val v = best.verdict
+            Scan.proposal = Proposal(
+                Metrics(v.speechRt, v.speechClarity, v.flutter),
+                best.patches.groupingBy { RoomScene.NAMES[it.face] ?: "Surface" }.eachCount().toList().sortedByDescending { it.second },
+                found.evaluations, best.patches.size)
+            Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.evaluations))
+        } else Scan.headline = "The search did not finish. See the log."
+        Scan.searching = false
+    }
+}
+
+/** The main action before there is a plan. */
 @Composable
 private fun Design() {
     val ui = rememberCoroutineScope()
@@ -193,26 +217,25 @@ private fun Design() {
     Button(
         modifier = Modifier.clip(RoundedCornerShape(28.dp)),
         colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
-        onClick = {
-            val scene = Scan.scene ?: return@Button
-            Scan.searching = true
-            ui.launch {
-                val found = runCatching { withContext(Dispatchers.Default) { scene.design() } }
-                    .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
-                val best = found?.plans?.firstOrNull()
-                if (found != null && best != null) {
-                    scene.show(best.patches)
-                    val v = best.verdict
-                    Scan.proposal = Proposal(
-                        Metrics(v.speechRt, v.speechClarity, v.flutter),
-                        best.patches.groupingBy { RoomScene.NAMES[it.face] ?: "Surface" }.eachCount().toList().sortedByDescending { it.second },
-                        found.evaluations, best.patches.size)
-                    Log.i("RoomTone", "plan: after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(v.speechRt, v.speechClarity, v.flutter, found.evaluations))
-                } else Scan.headline = "The search did not finish. See the log."
-                Scan.searching = false
-            }
-        },
+        onClick = { design(ui) },
     ) { Text("Design a treatment", fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.sheet) }
+}
+
+/** How many panels to use. Changing it once a plan is shown designs again with the new number. */
+@Composable
+private fun PanelCount() {
+    val ui = rememberCoroutineScope()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Panels", fontSize = 16.sp, color = Look.soft)
+        for (n in listOf(8, 16, 24)) {
+            val on = Scan.panels == n
+            Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+                colors = ButtonDefaults.buttonColors(containerColor = if (on) Look.accent else Look.card, contentColor = if (on) Look.sheet else Look.ink),
+                onClick = { if (!Scan.searching) { Scan.panels = n; if (Scan.proposal != null) design(ui) } },
+            ) { Text("$n", fontSize = 16.sp, fontWeight = FontWeight(700), color = if (on) Look.sheet else Look.ink) }
+        }
+    }
 }
 
 private fun rtColour(v: Float) = if (v <= 0.6f) Look.good else if (v <= 1.0f) Look.warn else Look.bad

@@ -92,9 +92,9 @@ class RoomScene {
      * Searches panel layouts for this room. Pure arithmetic, safe to run off the main thread.
      * Windows and doors found in the scan are kept clear.
      */
-    fun design(): SearchResult? {
+    fun design(panels: Int): SearchResult? {
         val f = fitted ?: return null
-        val brief = Brief(source = speaker(f), listener = listener(f), panels = PANELS, keepClear = f.keepClear)
+        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear)
         return Designer.search(f.room, brief)
     }
 
@@ -167,7 +167,6 @@ class RoomScene {
     }
 
     companion object {
-        const val PANELS = 8
         val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.55f)
         val NAMES = mapOf(
             Face.FLOOR to "Floor", Face.CEILING to "Ceiling", Face.WALL_X0 to "Left wall",

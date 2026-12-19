@@ -32,6 +32,8 @@ object Scan {
     var paths by mutableStateOf<List<PathRow>>(emptyList())
     var scene: RoomScene? = null
     var searching by mutableStateOf(false)
+    /** How many panels the user is willing to hang. */
+    var panels by mutableStateOf(16)
     var proposal by mutableStateOf<Proposal?>(null)
     /** The reported planes in the form the acoustics core reads. */
     val found = ArrayList<dev.roomtone.core.Plane>()
