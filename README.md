@@ -6,14 +6,14 @@ Hear your room, then fix it. A PICO OS 6 spatial app where a design agent search
 
 | Piece | State |
 |---|---|
-| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 32 tests pass on a desktop JVM |
+| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 34 tests pass on a desktop JVM |
 | `app`: reads the room, shows the sound paths, designs a layout, draws it on the walls, plays before and after | Runs on the PICO Emulator 6.3.0 |
 | Demo video, release build, testing instructions | Not done |
 
 ## What it does
 
-1. **Reads the room.** Planes the headset reports (57 in the emulator's bedroom, with labels such as wall, window, bed, curtain) are fitted to a box. The largest walls set the footprint, because the floor plane can run on under a wall into the next space. Windows and doors become areas to keep clear; curtains, beds and furniture count as absorption.
-2. **Says how it sounds where you stand.** The listener is the wearer, from the headset's own position. Echo time, speech clarity and flutter are shown, with the earliest sound paths from a speaker drawn in the room.
+1. **Reads the room.** Planes the headset reports (57 in the emulator's bedroom, with labels such as wall, window, bed, curtain) are fitted to a box. The largest walls set the footprint, because the floor plane can run on under a wall into the next space. Windows and doors become areas to keep clear, as does wall hidden behind furniture; curtains, beds and furniture count as absorption. Where the floor carries on past a wall line and no wall was seen, the gap is treated as an opening.
+2. **Says how it sounds where you stand.** The listener is the wearer, from the headset's own position. Echo time, speech clarity and flutter are shown, with the earliest sound paths from a speaker drawn in the room. Take hold of the speaker and carry it; the readings follow.
 3. **Designs a treatment.** Three agents place 8, 16 or 24 absorbing panels, only on stretches of wall and ceiling the headset actually saw. Tap a surface on the panel, or a single panel in the room, to keep it clear, and they design again around it.
 4. **Lets you hear it.** Four claps as the room returns them now, then with the panels.
 
@@ -54,13 +54,13 @@ Against the plain physics search on 21 rooms neither had seen (`./gradlew -Pcore
 
 So the agents reach the same quality in about a quarter of the time. They do not find better plans.
 
-The emulator's bedroom is fitted as 7.05 m by 5.49 m, 3.29 m high. For a listener at the starting position and a speaker three metres away, 24 panels take the echo time from 0.89 s to 0.46 s and speech clarity from +1.6 dB to +6.2 dB (`SupportTest`).
+The emulator's bedroom is fitted as 7.05 m by 5.49 m, 3.29 m high. For a listener at the starting position and a speaker three metres away, 24 panels take the echo time from 0.77 s to 0.43 s and speech clarity from +2.6 dB to +7.5 dB (`SupportTest`).
 
 ## Known limits
 
 - The model is an engineering approximation checked against textbook cases, not against measured rooms.
 - The headset reports shape and label, not material. Walls are assumed to be plaster and the floor wood; furniture absorption uses typical figures. Predicted values are a guide.
-- Rooms are fitted as one box. An L-shaped room loses its smaller arm, an opening into another space is treated as wall, and sloped ceilings are ignored. Panels are kept to surface the headset saw, but furniture standing in front of a wall is not avoided.
+- Rooms are fitted as one box. An L-shaped room loses its smaller arm, and sloped ceilings are ignored. An opening into another space is assumed to return half the sound that reaches it; the space beyond is not modelled.
 - The sound is one frequency band and one ear: it conveys how long and how strong the room's answer is, not its tone or direction.
 - The learned model was trained on random box rooms. A room unlike those will widen its error; the simulator's check is what guards against that.
 

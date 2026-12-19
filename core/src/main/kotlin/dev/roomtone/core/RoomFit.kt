@@ -15,7 +15,7 @@ data class Fitted(
     val room: Room,
     /** The room's origin corner in world coordinates: add it to a room point to get a world point. */
     val origin: Point,
-    /** Windows and doors, as areas nothing should cover. */
+    /** Areas nothing should cover: windows, doors, openings, and wall hidden behind furniture. */
     val keepClear: List<Patch>,
     /** Planes that were on no face of the box (shelves, alcoves, furniture tops) and were left out. */
     val ignored: Int,
@@ -108,10 +108,52 @@ object RoomFit {
             val on = onFace(bare, origin, plane, Material.PLASTER, FLUSH) ?: continue
             if ((plane.label == "CEILING") == (on.face == Face.CEILING) && on.face != Face.FLOOR) support.getValue(on.face) += on
         }
+        // Where the floor carries on past a wall line and no wall was seen, the room is open to the next space.
+        // Sound that goes through mostly does not come back; half is assumed to (the next space is not modelled).
+        val beyond = mapOf(
+            Face.WALL_X0 to (x0 - (floor.centre.x - floor.halfX)), Face.WALL_X1 to (floor.centre.x + floor.halfX - x1),
+            Face.WALL_Z0 to (z0 - (floor.centre.z - floor.halfZ)), Face.WALL_Z1 to (floor.centre.z + floor.halfZ - z1))
+        for ((face, past) in beyond) {
+            if (past < 0.5f) continue
+            val (w, h) = bare.faceSize(face)
+            val seen = (support.getValue(face) + patches.filter { it.face == face } + clear.filter { it.face == face })
+                .filter { it.height >= 1.5f }.sortedBy { it.u }
+            var u = 0f
+            for (s in seen + Patch(face, w, 0f, 0f, h, Material.PLASTER)) {
+                if (s.u - u >= 0.7f) {
+                    val gap = Patch(face, u, 0f, s.u - u, h, Material.OPENING)
+                    if (patches.none { it.overlaps(gap) }) { patches += gap; clear += gap }
+                }
+                u = maxOf(u, s.u + s.width)
+            }
+        }
+
+        // Furniture standing against a wall: nothing can be hung behind it, from the floor to its top.
+        for (plane in planes) {
+            if (plane.label !in STANDING) continue
+            val x = plane.centre.x - x0; val z = plane.centre.z - z0
+            val top = (plane.centre.y - origin.y + plane.halfY + 0.15f).coerceAtMost(bare.height)
+            if (top < 0.3f) continue
+            val reach = AGAINST
+            val spots = listOf(
+                Triple(Face.WALL_X0, x - plane.halfX, z to plane.halfZ), Triple(Face.WALL_X1, bare.length - x - plane.halfX, z to plane.halfZ),
+                Triple(Face.WALL_Z0, z - plane.halfZ, x to plane.halfX), Triple(Face.WALL_Z1, bare.width - z - plane.halfZ, x to plane.halfX))
+            for ((face, distance, along) in spots) {
+                if (distance > reach) continue
+                val (w, _) = bare.faceSize(face)
+                val half = along.second.coerceAtLeast(0.1f) + 0.1f
+                val u0 = (along.first - half).coerceIn(0f, w); val u1 = (along.first + half).coerceIn(0f, w)
+                if (u1 - u0 >= 0.1f) clear += Patch(face, u0, 0f, u1 - u0, top, bare.base.getValue(face))
+            }
+        }
         return Fitted(bare.copy(patches = patches, furnishings = furnishings), origin, clear, ignored, support)
     }
 
     private val STRUCTURE = setOf("FLOOR", "CEILING", "WALL")
+    /** Things that stand on the floor or hang on a wall and get in a panel's way. */
+    private val STANDING = setOf("CABINET", "TABLE", "CHAIR", "BED", "UNKNOWN")
+    /** How close to a wall something must be to block it, metres. */
+    private const val AGAINST = 0.6f
 
     /**
      * Where the room ends on one side: wall planes facing along [axis] on that side of [middle] are grouped by

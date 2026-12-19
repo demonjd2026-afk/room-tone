@@ -30,3 +30,22 @@ class SupportTest {
         assertTrue(v.speechRt < u.speechRt)
     }
 }
+
+class ObstacleTest {
+    private val f = RoomFit.fit(EmulatorBedroom.planes)
+
+    @Test fun `the way through to the next space is an opening, not a wall`() {
+        val gaps = f.room.patches.filter { it.material == Material.OPENING }
+        println("REPORT openings: " + gaps.joinToString { "%s from %.2f m, %.2f m wide".format(it.face, it.u, it.width) })
+        assertTrue(gaps.any { it.face == Face.WALL_X1 && it.width > 1f })
+        assertTrue(f.keepClear.containsAll(gaps))
+    }
+
+    @Test fun `wall behind furniture is kept clear`() {
+        val blocked = f.keepClear.filter { it.material != Material.GLASS && it.material != Material.OPENING && it.material != Material.DOOR }
+        println("REPORT blocked by furniture: %d stretches, %.1f m2".format(blocked.size, blocked.sumOf { it.area.toDouble() }))
+        assertTrue(blocked.isNotEmpty())
+        // The shelves in the alcove by the far wall, about 6.2 m along it.
+        assertTrue(blocked.any { it.face == Face.WALL_Z0 && it.u < 6.2f && it.u + it.width > 6.2f })
+    }
+}

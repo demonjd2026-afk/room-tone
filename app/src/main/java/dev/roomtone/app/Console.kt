@@ -120,7 +120,7 @@ private fun Results(now: Metrics) {
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
             fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
         // Once there is a plan the agents' record needs the room, and the buttons below speak for themselves.
-        if (p == null) Text("Measured from where you are, for someone talking to you across this room.", fontSize = 16.sp, color = Look.soft)
+        if (p == null) Text("Measured from where you are, for sound coming from the speaker. Drag the speaker to move it.", fontSize = 16.sp, color = Look.soft)
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

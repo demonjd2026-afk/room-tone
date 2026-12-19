@@ -57,6 +57,13 @@ class RoomScene {
     /** Set before [draw] when the headset reports its pose; null when it does not. */
     var viewer: Viewer? = null
 
+    /** Where the user has dragged the speaker to, in room coordinates; null while it is where the app first put it. */
+    private var moved: Point? = null
+    private var grabbedAt: Point? = null
+    private var speakerBall: Entity? = null
+    /** The speaker's ball and the paths from it: redrawn whenever the speaker moves. */
+    private var sound = Entity().apply { setName("Sound") }
+
     /**
      * The listener is the wearer: the room is judged from where they stand. The speaker is set three metres
      * away, thirty-two degrees to the right of where they face, so it is seen beside the control panel, not through it.
@@ -68,6 +75,7 @@ class RoomScene {
     }
 
     fun speaker(f: Fitted): Point {
+        moved?.let { return it }
         val v = viewer
         val px = v?.x ?: 0f; val pz = v?.z ?: 0f
         var fx = v?.forwardX ?: 0f; var fz = v?.forwardZ ?: -1f
@@ -99,9 +107,60 @@ class RoomScene {
         for (x in xs) for (z in zs) line(world(Point(x, 0f, z)), world(Point(x, r.height, z)), OUTLINE, 0.006f)
         for (x in xs) for (y in ys) line(world(Point(x, y, 0f)), world(Point(x, y, r.width)), OUTLINE, 0.006f)
 
+        refresh()
+    }
+
+    /** The user has taken hold of the speaker. */
+    fun grabSpeaker() { grabbedAt = fitted?.let { speaker(it) } }
+
+    /**
+     * Moves the held speaker by [right] metres to the wearer's right and [away] metres further from them, at the
+     * height it had. It stays inside the room and at least a metre from the listener. Only the ball and its tag
+     * follow the hand; the paths and the readings are worked out again on [dropSpeaker].
+     */
+    fun moveSpeaker(right: Float, away: Float) {
+        val f = fitted ?: return
+        val start = grabbedAt ?: return
+        var fx = viewer?.forwardX ?: 0f; var fz = viewer?.forwardZ ?: -1f
+        val n = sqrt(fx * fx + fz * fz)
+        if (n < 1e-3f) { fx = 0f; fz = -1f } else { fx /= n; fz /= n }
+        val to = Point(
+            (start.x + (-fz) * right + fx * away).coerceIn(0.4f, f.room.length - 0.4f), start.y,
+            (start.z + fx * right + fz * away).coerceIn(0.4f, f.room.width - 0.4f))
+        if (to.distanceTo(listener(f)) < 1f) return
+        moved = to
+        val at = Vector3(f.origin.x + to.x, f.origin.y + to.y, f.origin.z + to.z)
+        speakerBall?.transform()?.setPosition(at)
+        speakerTag?.transform()?.setPosition(Vector3(at.x, at.y + 0.34f, at.z))
+    }
+
+    /** The user let go: true when the speaker ended up somewhere new, and everything was worked out again. */
+    fun dropSpeaker(): Boolean {
+        val start = grabbedAt ?: return false
+        grabbedAt = null
+        val f = fitted ?: return false
+        if (speaker(f).distanceTo(start) < 0.05f) return false
+        refresh()
+        return true
+    }
+
+    /** Draws the speaker and its paths for where it stands now, and publishes the readings. */
+    private fun refresh() {
+        val f = fitted ?: return
+        val r = f.room
+        fun world(p: Point) = Vector3(f.origin.x + p.x, f.origin.y + p.y, f.origin.z + p.z)
+        sound.removeFromParent()
+        sound = Entity().apply { setName("Sound") }
+        root.addChild(sound)
         val source = speaker(f)
         val ear = listener(f)
-        ball(world(source), 0.09f, SPEAKER)
+        speakerBall = ball(world(source), 0.09f, SPEAKER).also {
+            // The speaker can be taken hold of: a generous sphere around it catches the hand.
+            it.setName(SPEAKER_NAME)
+            it.components.set(InteractableComponent())
+            it.components.set(CollisionComponent(collisionShape = listOf(ShapeResource.createSphere(0.2f)), physicsMaterial = PhysicsMaterialResource()))
+            it.components.set(HoverEffectComponent())
+        }
         speakerTag?.transform()?.apply {
             setPosition(world(Point(source.x, source.y + 0.34f, source.z)))
             setScaleVector(Vector3(TAG_SCALE, TAG_SCALE, TAG_SCALE)) // a panel's natural size is too small to read across a room
@@ -112,12 +171,12 @@ class RoomScene {
             val keep = (STOP_SHORT / d).coerceAtMost(0.5f)
             return Point(ear.x + (from.x - ear.x) * keep, ear.y + (from.y - ear.y) * keep, ear.z + (from.z - ear.z) * keep)
         }
-        line(world(source), world(short(source)), DIRECT, 0.006f)
+        line(world(source), world(short(source)), DIRECT, 0.006f, sound)
         for (face in Face.entries) {
             val bounce = Acoustics.bouncePoint(r, face, source, ear)
             val colour = PATHS[face.ordinal % PATHS.size]
-            line(world(source), world(bounce), colour, 0.004f)
-            line(world(bounce), world(short(bounce)), colour, 0.004f)
+            line(world(source), world(bounce), colour, 0.004f, sound)
+            line(world(bounce), world(short(bounce)), colour, 0.004f, sound)
             ball(world(bounce), 0.035f, colour)
         }
         val v = Acoustics.verdict(r, source, ear)
@@ -231,10 +290,11 @@ class RoomScene {
     private fun Entity.transform(): TransformComponent =
         components[TransformComponent::class.java] ?: TransformComponent().also { components.set(it) }
 
-    private fun ball(at: Vector3, radius: Float, c: Color4) {
+    private fun ball(at: Vector3, radius: Float, c: Color4): Entity {
         val e = ModelEntity(MeshResource.createSphere(radius), material(c))
         e.transform().setPosition(at)
-        root.addChild(e)
+        sound.addChild(e)
+        return e
     }
 
     /** A thin rod from one point to another: the unit cylinder, turned from straight up to the line's direction. */
@@ -266,6 +326,7 @@ class RoomScene {
         /** How far from the listener the drawn paths stop, metres. */
         const val STOP_SHORT = 1.2f
         const val PANEL_PREFIX = "panel:"
+        const val SPEAKER_NAME = "speaker"
         val REFUSED = Color4(1.00f, 0.36f, 0.48f, 0.9f)
         const val TAG_SCALE = 3f
         val FRAME = Color4(0.70f, 0.97f, 1.00f, 0.95f)

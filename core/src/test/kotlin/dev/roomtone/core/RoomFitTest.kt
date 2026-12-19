@@ -22,7 +22,7 @@ class RoomFitTest {
     }
 
     @Test fun `the window becomes a keep-clear area, and the door beyond the far wall is left out`() {
-        assertEquals(1, fitted.keepClear.size)
+        assertEquals(1, fitted.keepClear.count { it.material == Material.GLASS })
         assertTrue(fitted.keepClear.any { it.material == Material.GLASS && it.face == Face.WALL_Z1 })
     }
 

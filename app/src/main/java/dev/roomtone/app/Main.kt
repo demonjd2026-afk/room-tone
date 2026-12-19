@@ -25,6 +25,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val ROOM_STAGE = "room-stage"
+/** Pointer positions arrive in these units; the figure was measured in Headroom on the same emulator. */
+private const val POINTER_UNITS_PER_METRE = 1700f
 private const val TAG = "RoomTone"
 
 /** What the room scan has found so far. Shared so the launcher window, which is always in view, can show it. */
@@ -156,21 +158,41 @@ private fun RoomStage() {
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val pressedOn = remember { arrayOfNulls<String>(1) }
+    val grabX = remember { FloatArray(3) }
     SpatialView(
         // A tap on a panel in the room turns that spot down: press and release on the same panel.
+        // The speaker can be taken hold of and carried.
         modifier = Modifier.fillMaxSize().pointerInput(Unit) {
             detectSpatialPointerEvent(context, TargetEntity.any()) { pointers ->
                 val p = pointers.firstOrNull() ?: return@detectSpatialPointerEvent false
                 val name = p.targetedEntity?.getName()
                 if (p.isUpEvent()) {
-                    val patch = scene.panelNamed(name)
-                    if (patch != null && name == pressedOn[0] && !Scan.searching) {
-                        Log.i(TAG, "veto: ${patch.face} at %.1f, %.1f".format(patch.u, patch.v))
-                        Scan.vetoes = Scan.vetoes + patch
-                        design(ui)
+                    if (pressedOn[0] == RoomScene.SPEAKER_NAME) {
+                        // Let go of the speaker: the readings follow it, and so does any plan already made.
+                        Log.i(TAG, "speaker: dropped after moving %.0f, %.0f, %.0f pointer units (%s)".format(p.x - grabX[0], p.y - grabX[1], p.z - grabX[2], p.kind))
+                        if (scene.dropSpeaker() && Scan.proposal != null) design(ui)
+                    } else {
+                        val patch = scene.panelNamed(name)
+                        if (patch != null && name == pressedOn[0] && !Scan.searching) {
+                            Log.i(TAG, "veto: ${patch.face} at %.1f, %.1f".format(patch.u, patch.v))
+                            Scan.vetoes = Scan.vetoes + patch
+                            design(ui)
+                        }
                     }
                     pressedOn[0] = null
-                } else if (p.pressed && pressedOn[0] == null) pressedOn[0] = name
+                } else if (p.pressed && pressedOn[0] == null) {
+                    pressedOn[0] = name
+                    if (name == RoomScene.SPEAKER_NAME && !Scan.searching) {
+                        grabX[0] = p.x; grabX[1] = p.y; grabX[2] = p.z
+                        scene.grabSpeaker()
+                    }
+                } else if (p.pressed && pressedOn[0] == RoomScene.SPEAKER_NAME) {
+                    // Sideways follows the hand. A mouse has no depth, so with one, up the screen means further away.
+                    val right = (p.x - grabX[0]) / POINTER_UNITS_PER_METRE
+                    val away = if (p.kind == com.pico.spatial.ui.foundation.gesture.data.InteractionKind.Pointer) -(p.y - grabX[1]) / POINTER_UNITS_PER_METRE
+                    else -(p.z - grabX[2]) / POINTER_UNITS_PER_METRE
+                    scene.moveSpeaker(right, away)
+                }
                 true
             }
         },
