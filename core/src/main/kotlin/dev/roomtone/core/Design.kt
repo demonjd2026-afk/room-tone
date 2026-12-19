@@ -37,16 +37,17 @@ object Designer {
         v.speechClarity - RT_WEIGHT * abs(v.speechRt - brief.targetRt) - FLUTTER_WEIGHT * v.flutter
 
     fun plan(room: Room, patches: List<Patch>, brief: Brief): Plan {
-        val verdict = Acoustics.verdict(room.with(patches), brief.source, brief.listener)
+        // Panels go on top of what the room already has (curtains, bedding, windows), never in place of it.
+        val verdict = Acoustics.verdict(room.with(room.patches + patches), brief.source, brief.listener)
         return Plan(patches, verdict, score(verdict, brief))
     }
 
-    /** A layout is valid when every patch is on its face, clear of the kept areas, and clear of the others. */
+    /** A layout is valid when every patch is on its face, clear of the kept areas, of what is already there, and of the others. */
     fun valid(room: Room, patches: List<Patch>, brief: Brief): Boolean {
         for ((i, p) in patches.withIndex()) {
             val (w, h) = room.faceSize(p.face)
             if (p.u < 0f || p.v < 0f || p.u + p.width > w + 1e-4f || p.v + p.height > h + 1e-4f) return false
-            if (brief.keepClear.any { it.overlaps(p) }) return false
+            if (brief.keepClear.any { it.overlaps(p) } || room.patches.any { it.overlaps(p) }) return false
             for (j in 0 until i) if (patches[j].overlaps(p)) return false
         }
         return true

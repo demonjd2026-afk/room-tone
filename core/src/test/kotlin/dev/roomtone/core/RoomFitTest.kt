@@ -56,3 +56,14 @@ class RoomFitTest {
         assertTrue(best.patches.none { p -> brief.keepClear.any { it.overlaps(p) } })
     }
 }
+
+class TreatmentOnCaptureTest {
+    @Test fun `panels add to what the room already has`() {
+        val f = RoomFit.fit(EmulatorBedroom.planes)
+        val brief = Brief(Point(2.5f, 1.2f, 1.2f), Point(4.7f, 1.2f, 2.6f), panels = 8, keepClear = f.keepClear)
+        val found = Designer.search(f.room, brief)
+        val best = found.plans.first()
+        assertTrue(best.verdict.speechRt < found.untreated.verdict.speechRt)
+        assertTrue(best.patches.none { p -> f.room.patches.any { it.overlaps(p) } })
+    }
+}
