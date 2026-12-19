@@ -32,6 +32,7 @@ class RoomScene {
     private val rod = MeshResource.createCylinder(1f, 1f) // unit cylinder along y, sized per line by scale
     private var drawn = false
     private var fitted: Fitted? = null
+    private var layout: List<Patch> = emptyList()
     private var panels = Entity().apply { setName("Panels") }
 
     /**
@@ -97,9 +98,17 @@ class RoomScene {
         return Designer.search(f.room, brief)
     }
 
+    /** A clap as the model says this room returns it, as it is or with the shown layout added. Off the main thread. */
+    fun clap(treated: Boolean): ShortArray? {
+        val f = fitted ?: return null
+        val room = if (treated) f.room.with(f.room.patches + layout) else f.room
+        return Tone.render(room, speaker(f), listener(f))
+    }
+
     /** Draws a layout on the walls and ceiling as thin slabs, replacing any layout shown before. Main thread only. */
     fun show(layout: List<Patch>) {
         val f = fitted ?: return
+        this.layout = layout
         panels.removeFromParent()
         panels = Entity().apply { setName("Panels") }
         root.addChild(panels)

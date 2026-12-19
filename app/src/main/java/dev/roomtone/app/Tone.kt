@@ -4,22 +4,74 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
-import kotlin.math.PI
+import dev.roomtone.core.Acoustics
+import dev.roomtone.core.Point
+import dev.roomtone.core.Room
 import kotlin.math.exp
-import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
 
-/** A short generated clap: a decaying burst, played once. Failure to play is logged, never thrown. */
+/**
+ * Makes a hand clap audible as the model says the room would return it.
+ *
+ * The sound is built from the same quantities the readings use, at 1 kHz: the direct sound, the six single
+ * bounces at their own delays and strengths, then a decaying wash of noise whose energy and decay time are
+ * the model's reverberant field and reverberation time. It is one band and one ear, so it conveys how long
+ * and how strong the room's answer is, not its tone colour or direction. Flutter echo is not rendered.
+ */
 object Tone {
     private const val RATE = 48_000
+    private const val BAND = 3 // 1 kHz
+    private const val DRY_PEAK = 0.30f // the direct clap's peak, as a share of full scale, the same for every room
 
-    fun clap() {
+    /** A dry clap: 25 ms of smoothed noise with a sharp attack and a fast decay. The same samples every time. */
+    private val dry: FloatArray = Random(11).let { r ->
+        var smooth = 0f
+        FloatArray(RATE / 40) { i ->
+            smooth = 0.45f * smooth + 0.55f * (r.nextFloat() * 2f - 1f)
+            smooth * exp(-i / (RATE * 0.004f))
+        }
+    }.let { d -> val peak = d.maxOf { kotlin.math.abs(it) }; FloatArray(d.size) { d[it] / peak } }
+
+    /** The clap as heard at [listener] from [source] in [room]. Pure arithmetic: call it off the main thread. */
+    fun render(room: Room, source: Point, listener: Point): ShortArray {
+        val paths = Acoustics.arrivals(room, source, listener)
+        val direct = paths.first()
+        val rt = Acoustics.eyring(room, BAND)
+        val out = FloatArray((RATE * (rt * 1.3f + 0.2f)).toInt().coerceIn(RATE / 2, RATE * 4))
+
+        // Direct sound and single bounces: the dry clap, once per path, later and quieter.
+        for (p in paths) {
+            val at = ((p.delaySeconds - direct.delaySeconds) * RATE).toInt()
+            val gain = sqrt(p.energy[BAND] / direct.energy[BAND])
+            for (i in dry.indices) if (at + i < out.size) out[at + i] += gain * dry[i]
+        }
+
+        // Everything that has bounced twice or more: noise with the reverberant field's energy, fading at the room's rate.
+        val mean = room.meanAbsorption(BAND).coerceIn(1e-4f, 0.999f)
+        val field = 4f * (1f - mean) * (1f - mean) / (room.surface * mean)
+        val starts = ((2f * 4f * room.volume / room.surface - direct.distance) / 343f).coerceAtLeast(0f)
+        val from = (starts * RATE).toInt()
+        val noise = Random(23)
+        val tail = FloatArray(out.size)
+        var smooth = 0f
+        var energy = 0f
+        for (i in from until out.size) {
+            smooth = 0.45f * smooth + 0.55f * (noise.nextFloat() * 2f - 1f)
+            val v = smooth * exp(-6.908f * (i - from) / (rt * RATE))
+            tail[i] = v
+            energy += v * v
+        }
+        val wanted = dry.sumOf { (it * it).toDouble() }.toFloat() * field / direct.energy[BAND]
+        val scale = if (energy > 0f) sqrt(wanted / energy) else 0f
+        for (i in from until out.size) out[i] += tail[i] * scale
+
+        return ShortArray(out.size) { (out[it] * DRY_PEAK * 32767f).toInt().coerceIn(-32767, 32767).toShort() }
+    }
+
+    /** Plays samples once. Failure to play is logged, never thrown. */
+    fun play(pcm: ShortArray) {
         runCatching {
-            val n = RATE * 6 / 10
-            val pcm = ShortArray(n) { i ->
-                val t = i / RATE.toFloat()
-                val body = sin(2 * PI * 1800.0 * t) + 0.6 * sin(2 * PI * 2650.0 * t) + 0.4 * sin(2 * PI * 950.0 * t)
-                (body * exp(-t * 28.0) * 9000).toInt().coerceIn(-32767, 32767).toShort()
-            }
             val track = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
                 .setAudioFormat(
@@ -27,11 +79,16 @@ object Tone {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
                 )
                 .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(n * 2)
+                .setBufferSizeInBytes(pcm.size * 2)
                 .build()
-            track.write(pcm, 0, n)
+            track.write(pcm, 0, pcm.size)
+            track.setNotificationMarkerPosition(pcm.size - 1)
+            track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                override fun onMarkerReached(t: AudioTrack) { t.release() }
+                override fun onPeriodicNotification(t: AudioTrack) {}
+            })
             track.play()
-            Log.i("RoomTone", "tone: played $n samples at $RATE Hz")
+            Log.i("RoomTone", "tone: played ${pcm.size} samples at $RATE Hz")
         }.onFailure { Log.w("RoomTone", "tone: could not play", it) }
     }
 }

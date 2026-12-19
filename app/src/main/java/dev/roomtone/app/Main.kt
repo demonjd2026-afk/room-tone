@@ -141,7 +141,6 @@ private fun RoomStage() {
                         Text("Updates: ${Scan.updates}   Distinct planes: ${planes.size}")
                         val byLabel = planes.values.groupingBy { it }.eachCount().toSortedMap()
                         byLabel.forEach { (label, count) -> Text("$label: $count") }
-                        Button(onClick = { Tone.clap() }) { Text("Play a clap") }
                         Button(onClick = { ui.launch { nav.closeStage() } }) { Text("Exit") }
                     }
                 }

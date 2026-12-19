@@ -81,7 +81,7 @@ fun Console() {
 /** Left column: how the room sounds now, and the paths behind the numbers. */
 @Composable
 private fun Reading(m: Metrics) {
-    Text("This room now", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+    Heading("This room now", "Hear a clap", treated = false)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Tile("Reverberation", "%.2f s".format(m.rt), rtColour(m.rt), "0.4 to 0.6 s suits speech")
         Tile("Speech clarity", "%+.1f dB".format(m.clarity), clarityColour(m.clarity), "above +2 dB is clear")
@@ -96,11 +96,6 @@ private fun Reading(m: Metrics) {
             Text("%+.1f dB".format(p.levelDb), fontSize = 16.sp, color = Look.soft)
         }
     }
-    Button(
-        modifier = Modifier.clip(RoundedCornerShape(28.dp)),
-        colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
-        onClick = { Tone.clap() },
-    ) { Text("Play a clap", fontSize = 16.sp, fontWeight = FontWeight(600), color = Look.ink) }
 }
 
 /** Right column: ask for a panel layout, then see what it changes and where the panels went. */
@@ -144,7 +139,7 @@ private fun Treatment(before: Metrics) {
             Tile("Speech clarity", "%+.1f dB".format(p.after.clarity), clarityColour(p.after.clarity), "was %+.1f dB".format(before.clarity))
             Tile("Flutter echo", "%.0f%%".format(p.after.flutter * 100f), flutterColour(p.after.flutter), "was %.0f%%".format(before.flutter * 100f))
         }
-        Text("${p.panels} panels, shown in the room", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+        Heading("${p.panels} panels, shown in the room", "Hear it treated", treated = true)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((name, count) in p.placed) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Look.accent))
@@ -159,6 +154,27 @@ private fun Treatment(before: Metrics) {
 private fun rtColour(v: Float) = if (v <= 0.6f) Look.good else if (v <= 1.0f) Look.warn else Look.bad
 private fun clarityColour(v: Float) = if (v >= 2f) Look.good else if (v >= -2f) Look.warn else Look.bad
 private fun flutterColour(v: Float) = if (v <= 0.4f) Look.good else if (v <= 0.7f) Look.warn else Look.bad
+
+/** A section label with a small button beside it that plays the clap for that state of the room. */
+@Composable
+private fun Heading(label: String, action: String, treated: Boolean) {
+    val ui = rememberCoroutineScope()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+        Button(
+            modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+            colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
+            onClick = {
+                val scene = Scan.scene ?: return@Button
+                ui.launch {
+                    val pcm = runCatching { withContext(Dispatchers.Default) { scene.clap(treated) } }
+                        .onFailure { Log.w("RoomTone", "tone: could not render", it) }.getOrNull()
+                    if (pcm != null) Tone.play(pcm)
+                }
+            },
+        ) { Text(action, fontSize = 14.sp, fontWeight = FontWeight(600), color = Look.ink) }
+    }
+}
 
 @Composable
 private fun Tile(label: String, value: String, colour: Color, hint: String) {
