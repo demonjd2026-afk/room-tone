@@ -92,9 +92,11 @@ class RoomScene {
      * Searches panel layouts for this room. Pure arithmetic, safe to run off the main thread.
      * Windows and doors found in the scan are kept clear.
      */
-    fun design(panels: Int): SearchResult? {
+    fun design(panels: Int, banned: Set<Face>): SearchResult? {
         val f = fitted ?: return null
-        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear)
+        val faces = SURFACES.filter { it !in banned }
+        if (faces.isEmpty()) return null
+        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear, faces = faces)
         return Designer.search(f.room, brief)
     }
 
@@ -131,9 +133,18 @@ class RoomScene {
                 Face.WALL_Z0 -> Point(cu, cv, t / 2f) to Vector3(p.width, p.height, t)
                 Face.WALL_Z1 -> Point(cu, cv, r.width - t / 2f) to Vector3(p.width, p.height, t)
             }
+            val at = Vector3(f.origin.x + centre.x, f.origin.y + centre.y, f.origin.z + centre.z)
             val e = ModelEntity(MeshResource.createBox(size, 0.01f), material(PANEL))
-            e.transform().setPosition(Vector3(f.origin.x + centre.x, f.origin.y + centre.y, f.origin.z + centre.z))
+            e.transform().setPosition(at)
             panels.addChild(e)
+            // A thin frame, so each panel reads as an object and not as a patch of colour.
+            val hx = size.x / 2f; val hy = size.y / 2f; val hz = size.z / 2f
+            val corners = when {
+                size.x <= size.y && size.x <= size.z -> listOf(Vector3(at.x, at.y - hy, at.z - hz), Vector3(at.x, at.y + hy, at.z - hz), Vector3(at.x, at.y + hy, at.z + hz), Vector3(at.x, at.y - hy, at.z + hz))
+                size.y <= size.z -> listOf(Vector3(at.x - hx, at.y, at.z - hz), Vector3(at.x + hx, at.y, at.z - hz), Vector3(at.x + hx, at.y, at.z + hz), Vector3(at.x - hx, at.y, at.z + hz))
+                else -> listOf(Vector3(at.x - hx, at.y - hy, at.z), Vector3(at.x + hx, at.y - hy, at.z), Vector3(at.x + hx, at.y + hy, at.z), Vector3(at.x - hx, at.y + hy, at.z))
+            }
+            for (i in 0 until 4) line(corners[i], corners[(i + 1) % 4], FRAME, 0.005f, panels)
         }
         Log.i("RoomTone", "plan: drew ${layout.size} panels: " + layout.joinToString { "%s %.1f,%.1f".format(it.face, it.u, it.v) })
     }
@@ -150,7 +161,7 @@ class RoomScene {
     }
 
     /** A thin rod from one point to another: the unit cylinder, turned from straight up to the line's direction. */
-    private fun line(a: Vector3, b: Vector3, c: Color4, radius: Float) {
+    private fun line(a: Vector3, b: Vector3, c: Color4, radius: Float, parent: Entity = root) {
         val dx = b.x - a.x; val dy = b.y - a.y; val dz = b.z - a.z
         val length = sqrt(dx * dx + dy * dy + dz * dz)
         if (length < 1e-4f) return
@@ -170,11 +181,15 @@ class RoomScene {
             setQuaternion(q)
             setScaleVector(Vector3(radius, length, radius))
         }
-        root.addChild(e)
+        parent.addChild(e)
     }
 
     companion object {
-        val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.34f)
+        val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.30f)
+        val FRAME = Color4(0.70f, 0.97f, 1.00f, 0.95f)
+        /** Where panels may go, in the order the control panel lists them. */
+        val SURFACES = listOf(Face.CEILING, Face.WALL_X0, Face.WALL_X1, Face.WALL_Z0, Face.WALL_Z1)
+        val SHORT = mapOf(Face.CEILING to "Ceiling", Face.WALL_X0 to "Left", Face.WALL_X1 to "Right", Face.WALL_Z0 to "Far", Face.WALL_Z1 to "Near")
         val NAMES = mapOf(
             Face.FLOOR to "Floor", Face.CEILING to "Ceiling", Face.WALL_X0 to "Left wall",
             Face.WALL_X1 to "Right wall", Face.WALL_Z0 to "Far wall", Face.WALL_Z1 to "Near wall")

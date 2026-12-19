@@ -34,6 +34,8 @@ object Scan {
     var searching by mutableStateOf(false)
     /** How many panels the user is willing to hang. */
     var panels by mutableStateOf(16)
+    /** Surfaces the user has said to keep clear of panels. */
+    var banned by mutableStateOf<Set<dev.roomtone.core.Face>>(emptySet())
     var proposal by mutableStateOf<Proposal?>(null)
     /** The reported planes in the form the acoustics core reads. */
     val found = ArrayList<dev.roomtone.core.Plane>()
@@ -43,7 +45,7 @@ object Scan {
 data class Metrics(val rt: Float, val clarity: Float, val flutter: Float)
 
 /** A layout the search settled on: the numbers after it, where the panels went, and how many layouts were tried. */
-data class Proposal(val after: Metrics, val placed: List<Pair<String, Int>>, val tried: Int, val panels: Int)
+data class Proposal(val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val tried: Int, val panels: Int)
 
 /** Any value as short text: arrays and lists by size and first items, so an unknown type still prints usefully. */
 private fun brief(v: Any?): String = when (v) {

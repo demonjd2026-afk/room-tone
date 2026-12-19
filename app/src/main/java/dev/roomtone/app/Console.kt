@@ -61,6 +61,14 @@ fun Console() {
         }
 
         if (Scan.metrics == null) {
+            Text("Hear your room, then fix it.", fontSize = 34.sp, fontWeight = FontWeight(700), color = Look.ink)
+            Text("Room Tone reads the walls, floor and furniture around you, works out how they treat sound, and designs a panel layout you can see and hear before buying anything.",
+                modifier = Modifier.width(820.dp), fontSize = 18.sp, color = Look.soft)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Step("1", "Read", "The headset maps the room's surfaces.")
+                Step("2", "Listen", "Hear how the room answers a clap.")
+                Step("3", "Design", "Panels are placed and checked for you.")
+            }
             Button(
                 modifier = Modifier.clip(RoundedCornerShape(28.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
@@ -86,14 +94,30 @@ fun Console() {
     }
 }
 
+@Composable
+private fun Step(number: String, title: String, text: String) {
+    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(Look.card).padding(horizontal = 18.dp, vertical = 14.dp).width(324.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(number, fontSize = 34.sp, fontWeight = FontWeight(700), color = Look.accent)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.ink)
+            Text(text, fontSize = 15.sp, color = Look.soft)
+        }
+    }
+}
+
 /** Everything shown once the room is read: a plain verdict, the three measures, what to do next, and the detail. */
 @Composable
 private fun Results(now: Metrics) {
     val p = Scan.proposal
     val shown = p?.after ?: now
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(if (p == null) verdict(now.rt) else "With ${p.panels} panels: " + verdict(p.after.rt).replaceFirstChar { it.lowercase() },
-            fontSize = 24.sp, fontWeight = FontWeight(700), color = rtColour(shown.rt))
+        val cut = if (p == null) 0 else Math.round((1f - p.after.rt / now.rt) * 100f)
+        Text(
+            if (p == null) verdict(now.rt)
+            else if (cut >= 5) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
+            else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
+            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
         Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare by ear plays the room now, then with panels.",
             fontSize = 16.sp, color = Look.soft)
     }
@@ -116,7 +140,7 @@ private fun Results(now: Metrics) {
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("How sound reaches you", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
             // Seven paths in two columns: the direct sound and each surface it bounces off, with how late that copy arrives.
             val half = (Scan.paths.size + 1) / 2
@@ -124,13 +148,13 @@ private fun Results(now: Metrics) {
                 for (part in listOf(Scan.paths.take(half), Scan.paths.drop(half))) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (path in part) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(path.colour))
-                        Text(path.name, modifier = Modifier.width(110.dp), fontSize = 16.sp, color = Look.ink)
-                        Text(if (path.delayMs < 0.05f) "first" else "+%.0f ms".format(path.delayMs), modifier = Modifier.width(90.dp), fontSize = 16.sp, color = Look.soft)
+                        Text(path.name, modifier = Modifier.width(96.dp), fontSize = 16.sp, color = Look.ink)
+                        Text(if (path.delayMs < 0.05f) "first" else "+%.0f ms".format(path.delayMs), modifier = Modifier.width(66.dp), fontSize = 16.sp, color = Look.soft)
                     }
                 }
             }
         }
-        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.width(676.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (p == null) {
                 Text("Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 Text(
@@ -139,9 +163,12 @@ private fun Results(now: Metrics) {
                     fontSize = 16.sp, color = Look.ink,
                 )
             } else {
-                Text("Where the panels go", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
-                Text(p.placed.joinToString("     ") { (name, count) -> "$name  $count" }, fontSize = 16.sp, color = Look.ink)
-                Text("Best of %d layouts tried. Wall materials are assumed, so treat the numbers as a guide.".format(p.tried), fontSize = 14.sp, color = Look.soft)
+                Text("Where the panels go. Tap a surface to keep it clear and the layout is designed again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                Surfaces(p)
+                Text(
+                    (if (p.panels < Scan.panels) "Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left. " else "") +
+                        "Best of %d layouts tried. Wall materials are assumed, so treat the numbers as a guide.".format(p.tried),
+                    fontSize = 14.sp, color = Look.soft)
             }
         }
     }
@@ -151,6 +178,29 @@ private fun verdict(rt: Float) = when {
     rt <= 0.6f -> "This room is well controlled for speech."
     rt <= 1.0f -> "This room is a little echoey for speech."
     else -> "This room is echoey: speech will sound washed out."
+}
+
+/** One chip per surface with its panel count. Tapping one bans or allows that surface and designs again. */
+@Composable
+private fun Surfaces(p: Proposal) {
+    val ui = rememberCoroutineScope()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (face in RoomScene.SURFACES) {
+            val off = face in Scan.banned
+            Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+                colors = ButtonDefaults.buttonColors(containerColor = if (off) Look.sheet else Look.raised, contentColor = if (off) Look.soft else Look.ink),
+                onClick = {
+                    if (Scan.searching) return@Button
+                    val next = if (off) Scan.banned - face else Scan.banned + face
+                    // At least one surface has to stay available.
+                    if (next.size < RoomScene.SURFACES.size) { Scan.banned = next; design(ui) }
+                },
+            ) {
+                Text("${RoomScene.SHORT[face]}  " + (if (off) "off" else "${p.placed[face] ?: 0}"), fontSize = 15.sp, fontWeight = FontWeight(600), color = if (off) Look.soft else Look.ink)
+            }
+        }
+    }
 }
 
 /** One measure as a card: what it is in plain words, the value now, and the value with panels once there is a plan. */
@@ -193,8 +243,9 @@ private fun design(ui: kotlinx.coroutines.CoroutineScope) {
     if (Scan.searching) return
     Scan.searching = true
     val count = Scan.panels
+    val banned = Scan.banned
     ui.launch {
-        val found = runCatching { withContext(Dispatchers.Default) { scene.design(count) } }
+        val found = runCatching { withContext(Dispatchers.Default) { scene.design(count, banned) } }
             .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
         val best = found?.plans?.firstOrNull()
         if (found != null && best != null) {
@@ -202,8 +253,9 @@ private fun design(ui: kotlinx.coroutines.CoroutineScope) {
             val v = best.verdict
             Scan.proposal = Proposal(
                 Metrics(v.speechRt, v.speechClarity, v.flutter),
-                best.patches.groupingBy { RoomScene.NAMES[it.face] ?: "Surface" }.eachCount().toList().sortedByDescending { it.second },
+                best.patches.groupingBy { it.face }.eachCount(),
                 found.evaluations, best.patches.size)
+            Log.i("RoomTone", "plan: kept clear ${banned.map { RoomScene.SHORT[it] }}")
             Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.evaluations))
         } else Scan.headline = "The search did not finish. See the log."
         Scan.searching = false
