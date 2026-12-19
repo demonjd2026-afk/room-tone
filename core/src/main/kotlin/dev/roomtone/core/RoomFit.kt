@@ -49,7 +49,12 @@ object RoomFit {
         val clear = ArrayList<Patch>()
         val furnishings = ArrayList<Furnishing>()
         var ignored = 0
-        for (plane in planes) {
+        // The headset reports planes in no fixed order, and where two overlap only the first is kept. So the order is
+        // fixed here: what sound meets first (a curtain before the window behind it), then larger before smaller.
+        val ordered = planes.sortedWith(
+            compareBy<Plane> { RANK.indexOf(it.label).let { i -> if (i < 0) RANK.size else i } }
+                .thenByDescending { area(it) }.thenBy { it.centre.x }.thenBy { it.centre.y }.thenBy { it.centre.z })
+        for (plane in ordered) {
             val material = when (plane.label) {
                 "CURTAIN" -> Material.CURTAIN
                 "BED" -> Material.BEDDING
@@ -76,6 +81,7 @@ object RoomFit {
     }
 
     private val STRUCTURE = setOf("FLOOR", "CEILING", "WALL")
+    private val RANK = listOf("CURTAIN", "BED", "DOOR", "WINDOW")
 
     private fun area(p: Plane): Float = when (p.normal) {
         Axis.X -> 4f * p.halfY * p.halfZ

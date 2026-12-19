@@ -19,12 +19,24 @@ class RoomToneApplication : Application() {
 private const val SPATIAL_DATA = "com.picovr.permission.SPATIAL_DATA"
 
 class LaunchActivity : SpatialLaunchActivity() {
-    /** Reading the room needs the user's consent; ask once, when the app opens. */
+    /** Reading the room needs the user's consent. It is asked for when they choose to read the room, not before. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (checkSelfPermission(SPATIAL_DATA) != PackageManager.PERMISSION_GRANTED) {
-            Log.i("RoomTone", "app: asking for the spatial data permission")
-            requestPermissions(arrayOf(SPATIAL_DATA), 1)
+        current = java.lang.ref.WeakReference(this)
+    }
+
+    companion object {
+        private var current: java.lang.ref.WeakReference<LaunchActivity>? = null
+
+        fun granted(context: android.content.Context) =
+            context.checkSelfPermission(SPATIAL_DATA) == PackageManager.PERMISSION_GRANTED
+
+        /** Shows the system's prompt. False when there is no screen of ours left to ask from. */
+        fun ask(context: android.content.Context): Boolean {
+            val activity = (context as? android.app.Activity) ?: current?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+            Log.i("RoomTone", "app: asking for the spatial data permission from ${activity?.javaClass?.simpleName}")
+            activity?.requestPermissions(arrayOf(SPATIAL_DATA), 1) ?: return false
+            return true
         }
     }
 

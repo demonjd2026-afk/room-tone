@@ -27,6 +27,7 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.StageStyle
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -50,7 +51,8 @@ data class PathRow(val name: String, val colour: Color, val delayMs: Float, val 
 fun Console() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(Look.sheet).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().background(Look.sheet).padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(Look.accent))
             Text("Room Tone", fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.ink)
@@ -62,8 +64,16 @@ fun Console() {
                 modifier = Modifier.clip(RoundedCornerShape(28.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
                 onClick = {
-                    Scan.headline = "Reading the room"
                     ui.launch {
+                        if (!LaunchActivity.granted(context)) {
+                            if (!LaunchActivity.ask(context)) { Scan.headline = "Room Tone needs the spatial data permission. Reopen the app to allow it."; return@launch }
+                            Scan.headline = "Allow access to read the shape of this room."
+                            // The answer arrives in the system's own prompt; wait for it here, up to two minutes.
+                            var waited = 0
+                            while (!LaunchActivity.granted(context) && waited++ < 400) delay(300)
+                            if (!LaunchActivity.granted(context)) { Scan.headline = "Without that permission the room cannot be read."; return@launch }
+                        }
+                        Scan.headline = "Reading the room"
                         runCatching { nav.openStage(ROOM_STAGE, style = StageStyle.Mixed) }
                             .onFailure { Scan.headline = "Could not open the room view: ${it.message}" }
                     }

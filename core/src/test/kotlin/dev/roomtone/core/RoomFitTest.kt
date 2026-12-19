@@ -67,3 +67,14 @@ class TreatmentOnCaptureTest {
         assertTrue(best.patches.none { p -> f.room.patches.any { it.overlaps(p) } })
     }
 }
+
+class FitOrderTest {
+    @Test fun `the fit does not depend on the order planes arrive in`() {
+        val a = RoomFit.fit(EmulatorBedroom.planes)
+        for (seed in 1..5) {
+            val b = RoomFit.fit(EmulatorBedroom.planes.shuffled(kotlin.random.Random(seed)))
+            assertEquals(a.room.patches.toSet(), b.room.patches.toSet())
+            assertEquals(Acoustics.eyring(a.room, 3), Acoustics.eyring(b.room, 3), 1e-4f)
+        }
+    }
+}
