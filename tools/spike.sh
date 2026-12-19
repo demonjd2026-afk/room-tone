@@ -9,6 +9,8 @@ if ! "$ADB" devices | grep -q "emulator-.*device$"; then
   exit 1
 fi
 
+# Remove the old install first: the system remembers a window's size from the first install.
+"$ADB" uninstall dev.roomtone.app >/dev/null 2>&1 || true
 ./gradlew -q :app:installDebug
 # By default the permission is taken away first, so the app's own request can be seen working.
 # Run with --grant to grant it directly instead.
