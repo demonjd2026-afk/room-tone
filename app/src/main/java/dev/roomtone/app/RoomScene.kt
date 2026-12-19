@@ -1,7 +1,12 @@
 package dev.roomtone.app
 
 import android.util.Log
+import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.HoverEffectComponent
+import com.pico.spatial.core.ecs.InteractableComponent
+import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
+import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
@@ -139,7 +144,7 @@ class RoomScene {
         val f = fitted ?: return null
         val faces = SURFACES.filter { it !in banned }
         if (faces.isEmpty()) return null
-        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear, faces = faces)
+        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear + Scan.vetoes, faces = faces, support = f.support)
         return dev.roomtone.core.Studio.design(f.room, brief)
     }
 
@@ -179,6 +184,11 @@ class RoomScene {
             val at = Vector3(f.origin.x + centre.x, f.origin.y + centre.y, f.origin.z + centre.z)
             val e = ModelEntity(MeshResource.createBox(size, 0.01f), material(PANEL))
             e.transform().setPosition(at)
+            // Each panel can be pointed at and tapped; its name says which one it is.
+            e.setName(PANEL_PREFIX + layout.indexOf(p))
+            e.components.set(InteractableComponent())
+            e.components.set(CollisionComponent(collisionShape = listOf(ShapeResource.createBox(size)), physicsMaterial = PhysicsMaterialResource()))
+            e.components.set(HoverEffectComponent())
             panels.addChild(e)
             // A thin frame, so each panel reads as an object and not as a patch of colour.
             val hx = size.x / 2f; val hy = size.y / 2f; val hz = size.z / 2f
@@ -189,7 +199,31 @@ class RoomScene {
             }
             for (i in 0 until 4) line(corners[i], corners[(i + 1) % 4], FRAME, 0.005f, panels)
         }
+        // Spots the user has turned down stay marked, so it is plain why nothing goes there.
+        for (p in Scan.vetoes) {
+            val c = rectangle(r, p).map { Vector3(f.origin.x + it.x, f.origin.y + it.y, f.origin.z + it.z) }
+            for (i in 0 until 4) line(c[i], c[(i + 1) % 4], REFUSED, 0.006f, panels)
+            line(c[0], c[2], REFUSED, 0.004f, panels)
+        }
         Log.i("RoomTone", "plan: drew ${layout.size} panels: " + layout.joinToString { "%s %.1f,%.1f".format(it.face, it.u, it.v) })
+    }
+
+    /** The panel the user tapped, by the name its entity carries, or null. */
+    fun panelNamed(name: String?): Patch? =
+        name?.takeIf { it.startsWith(PANEL_PREFIX) }?.removePrefix(PANEL_PREFIX)?.toIntOrNull()?.let { layout.getOrNull(it) }
+
+    /** The four corners of a patch, a finger's width off its surface, in room coordinates. */
+    private fun rectangle(r: dev.roomtone.core.Room, p: Patch): List<Point> {
+        val off = 0.03f
+        fun at(u: Float, v: Float) = when (p.face) {
+            Face.FLOOR -> Point(u, off, v)
+            Face.CEILING -> Point(u, r.height - off, v)
+            Face.WALL_X0 -> Point(off, v, u)
+            Face.WALL_X1 -> Point(r.length - off, v, u)
+            Face.WALL_Z0 -> Point(u, v, off)
+            Face.WALL_Z1 -> Point(u, v, r.width - off)
+        }
+        return listOf(at(p.u, p.v), at(p.u + p.width, p.v), at(p.u + p.width, p.v + p.height), at(p.u, p.v + p.height))
     }
 
     private fun material(c: Color4) = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply { setBaseColor(c) }
@@ -231,6 +265,8 @@ class RoomScene {
         val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.30f)
         /** How far from the listener the drawn paths stop, metres. */
         const val STOP_SHORT = 1.2f
+        const val PANEL_PREFIX = "panel:"
+        val REFUSED = Color4(1.00f, 0.36f, 0.48f, 0.9f)
         const val TAG_SCALE = 3f
         val FRAME = Color4(0.70f, 0.97f, 1.00f, 0.95f)
         /** Where panels may go, in the order the control panel lists them. */

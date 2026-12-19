@@ -15,6 +15,11 @@ data class Brief(
     /** Places nothing may cover: windows, doors, a shelf. The user's vetoes end up here. */
     val keepClear: List<Patch> = emptyList(),
     val faces: List<Face> = listOf(Face.WALL_X0, Face.WALL_X1, Face.WALL_Z0, Face.WALL_Z1, Face.CEILING),
+    /**
+     * Where each surface is really there to hang a panel on, see [Fitted.support]. A panel must lie on these
+     * stretches. A surface with no entry is taken to be there everywhere.
+     */
+    val support: Map<Face, List<Patch>> = emptyMap(),
 )
 
 /** A layout the search found, with the evidence for it. */
@@ -48,7 +53,20 @@ object Designer {
             val (w, h) = room.faceSize(p.face)
             if (p.u < 0f || p.v < 0f || p.u + p.width > w + 1e-4f || p.v + p.height > h + 1e-4f) return false
             if (brief.keepClear.any { it.overlaps(p) } || room.patches.any { it.overlaps(p) }) return false
+            val real = brief.support[p.face]
+            if (real != null && !supported(p, real)) return false
             for (j in 0 until i) if (patches[j].overlaps(p)) return false
+        }
+        return true
+    }
+
+    /** True when the panel's corners, edge midpoints and centre all lie on a stretch of real surface. */
+    private fun supported(p: Patch, real: List<Patch>): Boolean {
+        val inset = 0.03f
+        for (i in 0..2) for (j in 0..2) {
+            val u = p.u + inset + (p.width - 2 * inset) * i / 2f
+            val v = p.v + inset + (p.height - 2 * inset) * j / 2f
+            if (real.none { it.covers(u, v) }) return false
         }
         return true
     }

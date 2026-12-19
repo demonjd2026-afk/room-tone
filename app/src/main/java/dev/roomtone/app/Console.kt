@@ -164,7 +164,8 @@ private fun Results(now: Metrics) {
                     fontSize = 16.sp, color = Look.ink,
                 )
             } else {
-                Text("Where the panels go. Tap a surface to keep it clear and the agents design again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                if (Scan.vetoes.isEmpty()) Text("Tap a surface here, or a single panel in the room, to keep it clear. The agents design again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                else Refused()
                 Surfaces(p)
                 if (p.panels < Scan.panels) Text("Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
                 // The record of how the plan was reached: which agent did what, with its own numbers.
@@ -185,11 +186,26 @@ private fun verdict(rt: Float) = when {
     else -> "This room is echoey: speech will sound washed out."
 }
 
+/** Says how many single spots were turned down in the room, and takes them back on a tap. */
+@Composable
+private fun Refused() {
+    val ui = rememberCoroutineScope()
+    val n = Scan.vetoes.size
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("You refused $n spot${if (n == 1) "" else "s"}, marked in red in the room. The agents planned around ${if (n == 1) "it" else "them"}.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.bad)
+        Button(
+            modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+            colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
+            onClick = { if (!Scan.searching) { Scan.vetoes = emptyList(); design(ui) } },
+        ) { Text("Undo", fontSize = 14.sp, fontWeight = FontWeight(600), color = Look.ink) }
+    }
+}
+
 /** One chip per surface with its panel count. Tapping one bans or allows that surface and designs again. */
 @Composable
 private fun Surfaces(p: Proposal) {
     val ui = rememberCoroutineScope()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (face in RoomScene.SURFACES) {
             val off = face in Scan.banned
             Button(
@@ -243,7 +259,7 @@ private fun Listen(label: String, treated: Boolean?) {
 }
 
 /** Searches for the best layout with the chosen number of panels and shows it in the room. */
-private fun design(ui: kotlinx.coroutines.CoroutineScope) {
+internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
     val scene = Scan.scene ?: return
     if (Scan.searching) return
     Scan.searching = true

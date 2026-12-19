@@ -14,17 +14,16 @@ class RoomFitTest {
         assertEquals(19, EmulatorBedroom.planes.count { it.label == "WALL" })
     }
 
-    @Test fun `the room takes its footprint from the floor and its height from the main ceiling`() {
+    @Test fun `the room takes its footprint from the main walls and its height from the main ceiling`() {
         val r = fitted.room
-        assertTrue(abs(r.length - 9.84f) < 0.02f, "length ${r.length}")
-        assertTrue(abs(r.width - 5.81f) < 0.02f, "width ${r.width}")
+        assertTrue(abs(r.length - 7.05f) < 0.03f, "length ${r.length}") // the floor plane runs on to 9.84 m, under a wall
+        assertTrue(abs(r.width - 5.49f) < 0.03f, "width ${r.width}")
         assertTrue(abs(r.height - 3.29f) < 0.02f, "height ${r.height}")
     }
 
-    @Test fun `the window and the door become keep-clear areas on walls`() {
-        assertEquals(2, fitted.keepClear.size)
+    @Test fun `the window becomes a keep-clear area, and the door beyond the far wall is left out`() {
+        assertEquals(1, fitted.keepClear.size)
         assertTrue(fitted.keepClear.any { it.material == Material.GLASS && it.face == Face.WALL_Z1 })
-        assertTrue(fitted.keepClear.any { it.material == Material.DOOR && it.face == Face.WALL_X1 })
     }
 
     @Test fun `curtains and the bed add absorption, and no two patches overlap`() {

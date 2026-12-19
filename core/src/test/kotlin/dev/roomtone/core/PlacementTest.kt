@@ -52,8 +52,8 @@ class PlacementTest {
     @Test fun `equal panel area placed differently gives different clarity and echo time`() {
         val f = RoomFit.fit(EmulatorBedroom.planes)
         val s = Point(2.49f, 1.2f, 1.17f); val l = Point(4.69f, 1.2f, 2.57f)
-        val ceiling = List(8) { Patch(Face.CEILING, 1f + it, 2f, 0.6f, 1.2f, Material.PANEL) }
-        val oneWall = List(8) { Patch(Face.WALL_Z1, 0.5f + it, 1.6f, 0.6f, 1.2f, Material.PANEL) }
+        val ceiling = List(8) { Patch(Face.CEILING, 0.5f + it * 0.8f, 2f, 0.6f, 1.2f, Material.PANEL) }
+        val oneWall = List(8) { Patch(Face.WALL_Z1, 0.3f + it * 0.8f, 1.7f, 0.6f, 1.2f, Material.PANEL) }
         val a = Acoustics.verdict(f.room.with(f.room.patches + ceiling), s, l)
         val b = Acoustics.verdict(f.room.with(f.room.patches + oneWall), s, l)
         println("REPORT placement: ceiling rt=%.3f c=%.2f | one wall rt=%.3f c=%.2f".format(a.speechRt, a.speechClarity, b.speechRt, b.speechClarity))

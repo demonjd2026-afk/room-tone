@@ -19,10 +19,17 @@ data class Fitted(
     val keepClear: List<Patch>,
     /** Planes that were on no face of the box (shelves, alcoves, furniture tops) and were left out. */
     val ignored: Int,
+    /**
+     * Per wall and for the ceiling: the stretches where the headset actually saw that surface lying on the box.
+     * A real room is not a box; where a wall curves away or a soffit hangs below the ceiling there is nothing
+     * at the box's face to hang a panel on, and those stretches are missing from this list.
+     */
+    val support: Map<Face, List<Patch>> = emptyMap(),
 )
 
 /**
  * Turns the planes a headset reports into the box-shaped room the acoustics model works on.
+ * The box is the main space: its footprint is set by the largest walls, its height by the main ceiling.
  *
  * The floor plane gives the footprint and the highest large ceiling plane gives the height. Curtains and beds
  * become absorbing patches; windows and doors become keep-clear areas. Wall, floor and ceiling materials are
@@ -31,15 +38,27 @@ data class Fitted(
 object RoomFit {
     /** How far from a face a plane may sit and still be counted as lying on it, metres. */
     private const val NEAR = 0.6f
+    /** How far from a face a wall or ceiling plane may sit and still be somewhere a panel on that face would touch, metres. */
+    private const val FLUSH = 0.25f
+    /** How far past a wall a plane's centre may lie and still be counted as in the room (a bay, an alcove), metres. */
+    private const val OUTSIDE = 1.0f
 
     fun fit(planes: List<Plane>): Fitted {
         val floor = planes.filter { it.label == "FLOOR" && it.normal == Axis.Y }.maxByOrNull { it.halfX * it.halfZ }
             ?: error("no floor plane reported")
         val ceiling = planes.filter { it.label == "CEILING" && it.normal == Axis.Y }.maxByOrNull { it.halfX * it.halfZ }
             ?: error("no ceiling plane reported")
-        val origin = Point(floor.centre.x - floor.halfX, floor.centre.y, floor.centre.z - floor.halfZ)
+        // The floor plane can run on under walls into the next space, so the walls decide where the room ends:
+        // on each side, the position where the most wall area stands. Where little wall was seen (a side that is
+        // mostly window and curtain, say), the floor's edge is used.
+        val tall = ceiling.centre.y - floor.centre.y
+        val x0 = side(planes, Axis.X, floor.centre.x, true, tall * floor.halfZ * 2) ?: (floor.centre.x - floor.halfX)
+        val x1 = side(planes, Axis.X, floor.centre.x, false, tall * floor.halfZ * 2) ?: (floor.centre.x + floor.halfX)
+        val z0 = side(planes, Axis.Z, floor.centre.z, true, tall * floor.halfX * 2) ?: (floor.centre.z - floor.halfZ)
+        val z1 = side(planes, Axis.Z, floor.centre.z, false, tall * floor.halfX * 2) ?: (floor.centre.z + floor.halfZ)
+        val origin = Point(x0, floor.centre.y, z0)
         val bare = Room(
-            length = floor.halfX * 2, height = ceiling.centre.y - floor.centre.y, width = floor.halfZ * 2,
+            length = x1 - x0, height = tall, width = z1 - z0,
             base = mapOf(
                 Face.FLOOR to Material.WOOD_FLOOR, Face.CEILING to Material.PLASTER, Face.WALL_X0 to Material.PLASTER,
                 Face.WALL_X1 to Material.PLASTER, Face.WALL_Z0 to Material.PLASTER, Face.WALL_Z1 to Material.PLASTER,
@@ -55,6 +74,11 @@ object RoomFit {
             compareBy<Plane> { RANK.indexOf(it.label).let { i -> if (i < 0) RANK.size else i } }
                 .thenByDescending { area(it) }.thenBy { it.centre.x }.thenBy { it.centre.y }.thenBy { it.centre.z })
         for (plane in ordered) {
+            // Something standing beyond the walls belongs to another space.
+            if (plane.centre.x < x0 - OUTSIDE || plane.centre.x > x1 + OUTSIDE || plane.centre.z < z0 - OUTSIDE || plane.centre.z > z1 + OUTSIDE) {
+                if (plane.label !in STRUCTURE) ignored++
+                continue
+            }
             val material = when (plane.label) {
                 "CURTAIN" -> Material.CURTAIN
                 "BED" -> Material.BEDDING
@@ -77,10 +101,35 @@ object RoomFit {
                 furnishings += Furnishing(area(plane), material)
             } else ignored++
         }
-        return Fitted(bare.copy(patches = patches, furnishings = furnishings), origin, clear, ignored)
+        val support = HashMap<Face, MutableList<Patch>>()
+        for (face in listOf(Face.WALL_X0, Face.WALL_X1, Face.WALL_Z0, Face.WALL_Z1, Face.CEILING)) support[face] = ArrayList()
+        for (plane in planes) {
+            if (plane.label != "WALL" && plane.label != "CEILING") continue
+            val on = onFace(bare, origin, plane, Material.PLASTER, FLUSH) ?: continue
+            if ((plane.label == "CEILING") == (on.face == Face.CEILING) && on.face != Face.FLOOR) support.getValue(on.face) += on
+        }
+        return Fitted(bare.copy(patches = patches, furnishings = furnishings), origin, clear, ignored, support)
     }
 
     private val STRUCTURE = setOf("FLOOR", "CEILING", "WALL")
+
+    /**
+     * Where the room ends on one side: wall planes facing along [axis] on that side of [middle] are grouped by
+     * position (within 15 cm), and the group with the most area wins, provided it covers a quarter of [faceArea],
+     * the size that side would have if the floor's edge were the wall. Null otherwise.
+     */
+    private fun side(planes: List<Plane>, axis: Axis, middle: Float, low: Boolean, faceArea: Float): Float? {
+        fun at(p: Plane) = if (axis == Axis.X) p.centre.x else p.centre.z
+        val walls = planes.filter { it.label == "WALL" && it.normal == axis && (at(it) < middle) == low }
+        var best: Float? = null
+        var bestArea = 0f
+        for (w in walls) {
+            val group = walls.filter { abs(at(it) - at(w)) <= 0.15f }
+            val total = group.sumOf { area(it).toDouble() }.toFloat()
+            if (total > bestArea) { bestArea = total; best = (group.sumOf { (at(it) * area(it)).toDouble() } / total).toFloat() }
+        }
+        return if (bestArea >= 0.25f * faceArea) best else null
+    }
     private val RANK = listOf("CURTAIN", "BED", "DOOR", "WINDOW")
 
     private fun area(p: Plane): Float = when (p.normal) {
@@ -90,15 +139,15 @@ object RoomFit {
     }
 
     /** The rectangle a plane covers on the face of the box it lies against, or null when it lies against none. */
-    private fun onFace(room: Room, origin: Point, plane: Plane, material: Material): Patch? {
+    private fun onFace(room: Room, origin: Point, plane: Plane, material: Material, near: Float = NEAR): Patch? {
         val x = plane.centre.x - origin.x
         val y = plane.centre.y - origin.y
         val z = plane.centre.z - origin.z
         val face = when (plane.normal) {
-            Axis.X -> if (abs(x) <= NEAR) Face.WALL_X0 else if (abs(x - room.length) <= NEAR) Face.WALL_X1 else null
-            Axis.Z -> if (abs(z) <= NEAR) Face.WALL_Z0 else if (abs(z - room.width) <= NEAR) Face.WALL_Z1 else null
+            Axis.X -> if (abs(x) <= near) Face.WALL_X0 else if (abs(x - room.length) <= near) Face.WALL_X1 else null
+            Axis.Z -> if (abs(z) <= near) Face.WALL_Z0 else if (abs(z - room.width) <= near) Face.WALL_Z1 else null
             // A bed stands a little above the floor; it still takes that patch of floor out of play.
-            Axis.Y -> if (y <= 1.2f) Face.FLOOR else if (abs(y - room.height) <= NEAR) Face.CEILING else null
+            Axis.Y -> if (y <= 1.2f) Face.FLOOR else if (abs(y - room.height) <= near) Face.CEILING else null
         } ?: return null
         val (cu, cv, hu, hv) = when (face) {
             Face.FLOOR, Face.CEILING -> listOf(x, z, plane.halfX, plane.halfZ)

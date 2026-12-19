@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.core.ecs.*
@@ -39,6 +42,8 @@ object Scan {
     var panels by mutableStateOf(16)
     /** Surfaces the user has said to keep clear of panels. */
     var banned by mutableStateOf<Set<dev.roomtone.core.Face>>(emptySet())
+    /** Single spots the user tapped to turn down. Nothing is placed over them again. */
+    var vetoes by mutableStateOf<List<dev.roomtone.core.Patch>>(emptyList())
     var proposal by mutableStateOf<Proposal?>(null)
     /** The reported planes in the form the acoustics core reads. */
     val found = ArrayList<dev.roomtone.core.Plane>()
@@ -149,8 +154,26 @@ private fun RoomStage() {
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pressedOn = remember { arrayOfNulls<String>(1) }
     SpatialView(
-        modifier = Modifier.fillMaxSize(),
+        // A tap on a panel in the room turns that spot down: press and release on the same panel.
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            detectSpatialPointerEvent(context, TargetEntity.any()) { pointers ->
+                val p = pointers.firstOrNull() ?: return@detectSpatialPointerEvent false
+                val name = p.targetedEntity?.getName()
+                if (p.isUpEvent()) {
+                    val patch = scene.panelNamed(name)
+                    if (patch != null && name == pressedOn[0] && !Scan.searching) {
+                        Log.i(TAG, "veto: ${patch.face} at %.1f, %.1f".format(patch.u, patch.v))
+                        Scan.vetoes = Scan.vetoes + patch
+                        design(ui)
+                    }
+                    pressedOn[0] = null
+                } else if (p.pressed && pressedOn[0] == null) pressedOn[0] = name
+                true
+            }
+        },
         attachments = {
             AttachmentPanel("speaker") { Tag("Speaker", Look.warn) }
             AttachmentPanel("listener") { Tag("You", Look.ink) }
