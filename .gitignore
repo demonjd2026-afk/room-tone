@@ -1,0 +1,28 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+captures/
+.cxx/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+tools/typecheck/build/
+
+# Demo recording and tooling stay out of the repo
+demo-capture*.mov
+demo-capture*.mp4
+
+# Diagnostics
+spike-log.txt
+spike-wide.txt
