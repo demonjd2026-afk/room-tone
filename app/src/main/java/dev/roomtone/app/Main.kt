@@ -34,7 +34,6 @@ private const val TAG = "RoomTone"
 
 /** What the room scan has found so far. Shared so the launcher window, which is always in view, can show it. */
 object Scan {
-    val planes = mutableStateMapOf<String, String>()
     var status by mutableStateOf("Not started")
     var updates by mutableIntStateOf(0)
     var headline by mutableStateOf("")
@@ -58,12 +57,15 @@ object Scan {
 
     /** Back to the welcome screen, with nothing remembered. */
     fun reset() {
-        planes.clear(); found.clear()
+        found.clear()
         metrics = null; proposal = null; paths = emptyList(); scene = null
         vetoes = emptyList(); banned = emptySet(); searching = false; headline = ""
     }
-    /** The reported planes in the form the acoustics core reads. */
-    val found = ArrayList<dev.roomtone.core.Plane>()
+    /**
+     * The reported planes in the form the acoustics core reads, by the system's own id for each, so that when the
+     * system corrects a plane the correction replaces it and is not counted as a second one.
+     */
+    val found = java.util.concurrent.ConcurrentHashMap<String, dev.roomtone.core.Plane>()
 }
 
 /** The three numbers the panel leads with. */
@@ -86,27 +88,24 @@ fun mainApp(scope: SpatialAppScope) = with(scope) {
 private fun RoomStage() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
-    val planes = Scan.planes
     val scene = remember { RoomScene() }
     val head = remember { com.pico.spatial.tracking.hmd.HMDTrackingProvider() }
+    val refitsMade = remember { IntArray(1) }
 
     DisposableEffect(Unit) {
         Log.i(TAG, "head: start ${runCatching { head.start() }}")
         Log.i(TAG, "stage: composed, tracking state ${runCatching { PlaneTrackingManager.state }.getOrNull()}")
         val subscription = PlaneTrackingManager.subscribeAnchorUpdate { update ->
-            if (update.event == AnchorUpdate.Event.REMOVED) return@subscribeAnchorUpdate
             val anchor: PlaneAnchor = update.anchor
+            if (update.event == AnchorUpdate.Event.REMOVED) { Scan.found.remove(anchor.anchorUUID.toString()); return@subscribeAnchorUpdate }
             Scan.updates += 1
             val p = anchor.transform.position
-            val key = "${anchor.semantics} @ ${"%.1f".format(p.x)}, ${"%.1f".format(p.y)}, ${"%.1f".format(p.z)}"
-            if (planes.put(key, anchor.semantics.toString()) == null) {
-                // Each plane is a rectangle given as four corners around its centre; the axis with no extent is the one it faces.
-                val hx = anchor.vertices.maxOf { kotlin.math.abs(it.x) }
-                val hy = anchor.vertices.maxOf { kotlin.math.abs(it.y) }
-                val hz = anchor.vertices.maxOf { kotlin.math.abs(it.z) }
-                val facing = if (hx <= hy && hx <= hz) dev.roomtone.core.Axis.X else if (hy <= hz) dev.roomtone.core.Axis.Y else dev.roomtone.core.Axis.Z
-                Scan.found += dev.roomtone.core.Plane(anchor.semantics.toString(), dev.roomtone.core.Point(p.x, p.y, p.z), facing, hx, hy, hz)
-            }
+            // Each plane is a rectangle given as four corners around its centre; the axis with no extent is the one it faces.
+            val hx = anchor.vertices.maxOf { kotlin.math.abs(it.x) }
+            val hy = anchor.vertices.maxOf { kotlin.math.abs(it.y) }
+            val hz = anchor.vertices.maxOf { kotlin.math.abs(it.z) }
+            val facing = if (hx <= hy && hx <= hz) dev.roomtone.core.Axis.X else if (hy <= hz) dev.roomtone.core.Axis.Y else dev.roomtone.core.Axis.Z
+            Scan.found[anchor.anchorUUID.toString()] = dev.roomtone.core.Plane(anchor.semantics.toString(), dev.roomtone.core.Point(p.x, p.y, p.z), facing, hx, hy, hz)
             Scan.status = "Tracking: ${PlaneTrackingManager.state}"
         }
         runCatching { PlaneTrackingManager.start() }
@@ -134,27 +133,51 @@ private fun RoomStage() {
     // the room to be read again. After that, keep the listener where the wearer is.
     LaunchedEffect(Scan.round) {
         scene.reset()
-        var last = -1
+        var last = ""
         var waited = 0
+        var fittedTo = ""
+        // What the planes add up to: how many, and where the floor is. When this changes, the room has changed.
+        fun signature() = "${Scan.found.size}:" + Scan.found.values.filter { it.label == "FLOOR" }.map { "%.1f".format(it.centre.y) }.sorted().joinToString()
         while (true) {
             delay(1500)
-            val n = Scan.found.size
+            val n = signature()
             // Nothing after fifteen seconds: say so, so the user is not left watching "Reading the room".
-            if (n == 0 && ++waited == 10) Scan.headline = "No walls or floor found yet. Look around the room slowly."
-            if (n > 0 && n == last) {
+            if (Scan.found.isEmpty() && ++waited == 10) Scan.headline = "No walls or floor found yet. Look around the room slowly."
+            if (Scan.found.isNotEmpty() && n == last) {
                 scene.viewer = viewerNow()
-                Log.i(TAG, "head: ${scene.viewer?.let { "%.2f, %.2f, %.2f".format(it.x, it.y, it.z) } ?: "not reported"}")
-                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(Scan.found.toList())) }
-                    .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: a floor and a ceiling are needed." }
+                val reported = Scan.found.values.toList()
+                val planes = dev.roomtone.core.RoomFit.level(reported, scene.viewer?.y)
+                Log.i(TAG, "fit: %d planes, head at %s, floor reported at %s%s".format(
+                    reported.size, scene.viewer?.let { "%.2f, %.2f, %.2f".format(it.x, it.y, it.z) } ?: "unknown",
+                    reported.filter { it.label == "FLOOR" }.joinToString { "%.2f".format(it.centre.y) }.ifEmpty { "nowhere" },
+                    if (planes !== reported) ", taken as measured from head height and raised" else ""))
+                // What the fit was given, one plane a line: enough to rebuild this room in a test.
+                for (p in reported.sortedBy { it.label }) Log.i(TAG, "plane: %s %s %.2f %.2f %.2f %.2f %.2f %.2f".format(
+                    p.label, p.normal, p.centre.x, p.centre.y, p.centre.z, p.halfX, p.halfY, p.halfZ))
+                val standing = scene.viewer?.let { dev.roomtone.core.Point(it.x, it.y, it.z) }
+                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(planes, standing)) }
+                    .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: no floor was found." }
+                fittedTo = n
                 break
             }
             last = n
         }
         // Follow the wearer: when they have moved 40 cm or turned 30 degrees and then stood still, judge the room from there.
         var settled: RoomScene.Viewer? = null
+        var pending = ""
         while (true) {
             delay(700)
             if (!scene.ready || Scan.searching || Scan.playing || Scan.carrying) continue
+            // The system has seen more of the room, or corrected it, since the fit. Before any plan is made, fit again.
+            if (Scan.proposal == null && refitsMade[0] < 3 && signature() != fittedTo) {
+                if (signature() == pending) {
+                    refitsMade[0]++
+                    Log.i(TAG, "fit: the planes changed (${fittedTo} to ${pending}); reading again")
+                    Scan.round++
+                }
+                pending = signature()
+                continue
+            }
             val now = viewerNow() ?: continue
             val was = scene.viewer ?: continue
             val moved = kotlin.math.hypot(now.x - was.x, now.z - was.z)

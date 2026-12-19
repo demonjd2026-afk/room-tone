@@ -35,7 +35,7 @@ Also worth trying: **Read again** beside the title starts over from the room as 
 The acoustics, the learned model and the three agents are plain Kotlin and run on any desktop:
 
 ```
-./gradlew -PcoreOnly :core:test        # 34 tests
+./gradlew -PcoreOnly :core:test        # 38 tests
 ./gradlew -PcoreOnly :core:harness     # three agents against the plain physics search on 21 unseen rooms
 ./gradlew -PcoreOnly :core:ranking     # the learned model's ordering of layouts against the simulator
 ```

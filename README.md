@@ -4,7 +4,7 @@
 ![Platform](https://img.shields.io/badge/PICO%20OS-6-4d7fff)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF)
 ![Spatial SDK](https://img.shields.io/badge/PICO%20Spatial%20SDK-6.3.4-0B1020)
-![Tests](https://img.shields.io/badge/core%20tests-34%20passing-3fb950)
+![Tests](https://img.shields.io/badge/core%20tests-38%20passing-3fb950)
 
 Hear your room, then fix it. A PICO OS 6 spatial app where a design agent searches acoustic panel layouts for your real room with a learned model, verifies them with physics, and lets you hear the difference.
 
@@ -12,7 +12,7 @@ Hear your room, then fix it. A PICO OS 6 spatial app where a design agent search
 
 | Piece | State |
 |---|---|
-| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 34 tests pass on a desktop JVM |
+| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 38 tests pass on a desktop JVM |
 | `app`: reads the room, shows the sound paths, designs a layout, draws it on the walls, plays before and after | Runs on the PICO Emulator 6.3.0 |
 | Demo video, packaged build | Not done |
 
@@ -65,6 +65,8 @@ Against the plain physics search on 21 rooms neither had seen (`./gradlew -Pcore
 So the agents reach the same quality in about a quarter of the time. They do not find better plans.
 
 The emulator's bedroom is fitted as 7.05 m by 5.49 m, 3.29 m high. For a listener at the starting position and a speaker three metres away, 24 panels take the echo time from 0.77 s to 0.43 s and speech clarity from +2.6 dB to +7.5 dB (`SupportTest`).
+
+The emulator's other scenes, from planes the app logged (`OtherRoomsTest`): the living room is fitted as the space the wearer stands in, 3.03 m high under its own ceiling, and 16 panels take it from 0.83 s to 0.54 s. The "Mesume" hall is 28 m by 29 m with a quarter of its ceiling open to the sky, which the fit finds; its echo time is 1.42 s.
 
 ## Known limits
 

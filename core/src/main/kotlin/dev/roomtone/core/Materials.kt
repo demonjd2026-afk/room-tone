@@ -24,6 +24,7 @@ enum class Material(val label: String, private vararg val alpha: Float) {
     WOOD_FURNITURE("Wooden furniture", 0.15f, 0.11f, 0.10f, 0.07f, 0.06f, 0.07f),
     UPHOLSTERY("Upholstered seat", 0.30f, 0.40f, 0.50f, 0.60f, 0.60f, 0.60f),
     OPENING("Opening to another space", 0.50f, 0.50f, 0.50f, 0.50f, 0.50f, 0.50f),
+    OPEN_SKY("Open to the sky", 0.99f, 0.99f, 0.99f, 0.99f, 0.99f, 0.99f),
     PANEL("Acoustic panel, 50 mm", 0.20f, 0.75f, 0.99f, 0.99f, 0.99f, 0.95f);
 
     init { require(alpha.size == Bands.COUNT && alpha.all { it in 0f..0.99f }) }

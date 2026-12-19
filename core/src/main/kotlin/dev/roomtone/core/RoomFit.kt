@@ -43,24 +43,57 @@ object RoomFit {
     /** How far past a wall a plane's centre may lie and still be counted as in the room (a bay, an alcove), metres. */
     private const val OUTSIDE = 1.0f
 
-    fun fit(planes: List<Plane>): Fitted {
-        val floor = planes.filter { it.label == "FLOOR" && it.normal == Axis.Y }.maxByOrNull { it.halfX * it.halfZ }
+    /**
+     * Planes as reported, set at the right height for a head at [headY].
+     *
+     * The emulator has been seen to report planes two ways: with heights in the same frame as the head, and with
+     * heights measured from the head's own level, so that the floor comes out about an eye height below zero.
+     * A floor that would put the eyes less than 0.8 m or more than 2.2 m above it is taken to be the second
+     * case when adding the head's height back gives a believable eye height; the planes are then raised by it.
+     */
+    fun level(planes: List<Plane>, headY: Float?): List<Plane> {
+        if (headY == null) return planes
+        val floor = planes.filter { it.label == "FLOOR" && it.normal == Axis.Y }.maxByOrNull { it.halfX * it.halfZ } ?: return planes
+        val eyes = headY - floor.centre.y
+        if (eyes in 0.8f..2.2f) return planes
+        if (-floor.centre.y !in 0.8f..2.2f) return planes
+        return planes.map { it.copy(centre = it.centre.copy(y = it.centre.y + headY)) }
+    }
+
+    /**
+     * [viewer] is where the wearer stands, in the planes' own coordinates, when that is known. A home is several
+     * spaces on one floor plane, under ceilings of different heights; the room that matters is the one they are in.
+     * So the floor and the ceiling are the ones over and under them, and "left" and "right" are taken from them.
+     */
+    fun fit(planes: List<Plane>, viewer: Point? = null): Fitted {
+        fun over(p: Plane) = viewer != null && kotlin.math.abs(viewer.x - p.centre.x) <= p.halfX && kotlin.math.abs(viewer.z - p.centre.z) <= p.halfZ
+        val floors = planes.filter { it.label == "FLOOR" && it.normal == Axis.Y }
+        val floor = (floors.filter { over(it) }.ifEmpty { floors }).maxByOrNull { it.halfX * it.halfZ }
             ?: error("no floor plane reported")
-        val ceiling = planes.filter { it.label == "CEILING" && it.normal == Axis.Y }.maxByOrNull { it.halfX * it.halfZ }
-            ?: error("no ceiling plane reported")
+        // No ceiling seen: a courtyard, or a hall too tall to scan. The room is taken to be as tall as its walls and
+        // open above, where sound leaves and does not return, and nothing can be hung.
+        val roofs = planes.filter { it.label == "CEILING" && it.normal == Axis.Y && it.centre.y > floor.centre.y + 1.8f }
+        val roof = (roofs.filter { over(it) }.ifEmpty { roofs }).maxByOrNull { it.halfX * it.halfZ }
+        val open = roof == null
+        val middleX = viewer?.x ?: floor.centre.x
+        val middleZ = viewer?.z ?: floor.centre.z
+        val ceiling = roof ?: run {
+            val top = planes.filter { it.label == "WALL" && it.normal != Axis.Y }.maxOfOrNull { it.centre.y + it.halfY } ?: (floor.centre.y + 3f)
+            floor.copy(centre = floor.centre.copy(y = top.coerceIn(floor.centre.y + 2.2f, floor.centre.y + 8f)))
+        }
         // The floor plane can run on under walls into the next space, so the walls decide where the room ends:
         // on each side, the position where the most wall area stands. Where little wall was seen (a side that is
         // mostly window and curtain, say), the floor's edge is used.
         val tall = ceiling.centre.y - floor.centre.y
-        val x0 = side(planes, Axis.X, floor.centre.x, true, tall * floor.halfZ * 2) ?: (floor.centre.x - floor.halfX)
-        val x1 = side(planes, Axis.X, floor.centre.x, false, tall * floor.halfZ * 2) ?: (floor.centre.x + floor.halfX)
-        val z0 = side(planes, Axis.Z, floor.centre.z, true, tall * floor.halfX * 2) ?: (floor.centre.z - floor.halfZ)
-        val z1 = side(planes, Axis.Z, floor.centre.z, false, tall * floor.halfX * 2) ?: (floor.centre.z + floor.halfZ)
+        val x0 = side(planes, Axis.X, middleX, true, tall * floor.halfZ * 2) ?: (floor.centre.x - floor.halfX)
+        val x1 = side(planes, Axis.X, middleX, false, tall * floor.halfZ * 2) ?: (floor.centre.x + floor.halfX)
+        val z0 = side(planes, Axis.Z, middleZ, true, tall * floor.halfX * 2) ?: (floor.centre.z - floor.halfZ)
+        val z1 = side(planes, Axis.Z, middleZ, false, tall * floor.halfX * 2) ?: (floor.centre.z + floor.halfZ)
         val origin = Point(x0, floor.centre.y, z0)
         val bare = Room(
             length = x1 - x0, height = tall, width = z1 - z0,
             base = mapOf(
-                Face.FLOOR to Material.WOOD_FLOOR, Face.CEILING to Material.PLASTER, Face.WALL_X0 to Material.PLASTER,
+                Face.FLOOR to Material.WOOD_FLOOR, Face.CEILING to (if (open) Material.OPEN_SKY else Material.PLASTER), Face.WALL_X0 to Material.PLASTER,
                 Face.WALL_X1 to Material.PLASTER, Face.WALL_Z0 to Material.PLASTER, Face.WALL_Z1 to Material.PLASTER,
             ),
         )
@@ -84,12 +117,13 @@ object RoomFit {
                 "BED" -> Material.BEDDING
                 "WINDOW" -> Material.GLASS
                 "DOOR" -> Material.DOOR
+                "SCREEN" -> Material.GLASS
                 "CABINET", "TABLE" -> Material.WOOD_FURNITURE
-                "CHAIR" -> Material.UPHOLSTERY
+                "CHAIR", "SOFA" -> Material.UPHOLSTERY
                 else -> null
             }
             if (material == null) { if (plane.label !in STRUCTURE) ignored++; continue }
-            val opening = plane.label == "WINDOW" || plane.label == "DOOR"
+            val opening = plane.label == "WINDOW" || plane.label == "DOOR" || plane.label == "SCREEN"
             val fixed = opening || plane.label == "CURTAIN" || plane.label == "BED"
             val patch = if (fixed) onFace(bare, origin, plane, material) else null
             if (patch != null) {
@@ -108,6 +142,39 @@ object RoomFit {
             val on = onFace(bare, origin, plane, Material.PLASTER, FLUSH) ?: continue
             if ((plane.label == "CEILING") == (on.face == Face.CEILING) && on.face != Face.FLOOR) support.getValue(on.face) += on
         }
+        // Where no ceiling of any height was seen over part of the room, that part is open to the sky: a courtyard, a
+        // light well. Found on a half-metre grid and gathered into strips.
+        if (!open) {
+            val any = planes.filter { it.label == "CEILING" && it.normal == Axis.Y && it.centre.y > floor.centre.y + 1.8f }
+            fun roofed(x: Float, z: Float) = any.any { kotlin.math.abs(x0 + x - it.centre.x) <= it.halfX + 0.25f && kotlin.math.abs(z0 + z - it.centre.z) <= it.halfZ + 0.25f }
+            val step = 0.5f
+            var z = 0f
+            var strip: Triple<Float, Float, Float>? = null // start along x, end along x, start along z
+            val gaps = ArrayList<Patch>()
+            fun close(until: Float) { strip?.let { (a, b, from) -> gaps += Patch(Face.CEILING, a, from, b - a, until - from, Material.OPEN_SKY) }; strip = null }
+            while (z < bare.width) {
+                // The widest run without a roof at this depth.
+                var best: Pair<Float, Float>? = null
+                var start = -1f
+                var x = 0f
+                while (x <= bare.length + 1e-3f) {
+                    val bare0 = x < bare.length && !roofed(x + step / 2, z + step / 2)
+                    if (bare0 && start < 0f) start = x
+                    if (!bare0 && start >= 0f) { if (best == null || x - start > best.second - best.first) best = start to x.coerceAtMost(bare.length); start = -1f }
+                    x += step
+                }
+                val now = best?.takeIf { it.second - it.first >= 1f }
+                val running = strip
+                if (now == null || running == null || kotlin.math.abs(running.first - now.first) > 0.01f || kotlin.math.abs(running.second - now.second) > 0.01f) {
+                    close(z)
+                    if (now != null) strip = Triple(now.first, now.second, z)
+                }
+                z += step
+            }
+            close(bare.width)
+            for (g in gaps) if (g.height >= 1f && patches.none { it.overlaps(g) }) { patches += g; clear += g }
+        }
+
         // Where the floor carries on past a wall line and no wall was seen, the room is open to the next space.
         // Sound that goes through mostly does not come back; half is assumed to (the next space is not modelled).
         val beyond = mapOf(
@@ -151,7 +218,7 @@ object RoomFit {
 
     private val STRUCTURE = setOf("FLOOR", "CEILING", "WALL")
     /** Things that stand on the floor or hang on a wall and get in a panel's way. */
-    private val STANDING = setOf("CABINET", "TABLE", "CHAIR", "BED", "UNKNOWN")
+    private val STANDING = setOf("CABINET", "TABLE", "CHAIR", "SOFA", "BED", "UNKNOWN")
     /** How close to a wall something must be to block it, metres. */
     private const val AGAINST = 0.6f
 
