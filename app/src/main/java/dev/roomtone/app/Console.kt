@@ -58,6 +58,13 @@ fun Console() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Resizing keeps the panel's proportions, so it can be made smaller or larger but never squeezed into a shape
+    // its contents were not laid out for.
+    val window = com.pico.spatial.ui.platform.containers.LocalWindowContainerParamsUpdater.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val result = runCatching { window.setResizeRestriction(com.pico.spatial.ui.platform.resize.ContainerResizeRestriction.UniformResizable) }
+        Log.i("RoomTone", "window: keep proportions when resized: ${result.getOrNull()?.javaClass?.simpleName ?: result.exceptionOrNull()}")
+    }
     // The panel is designed at one size and scaled as a whole to whatever size the window is given, so resizing the
     // window makes everything smaller or larger and never cuts anything off.
     BoxWithConstraints(Modifier.fillMaxSize().background(Look.sheet)) {
