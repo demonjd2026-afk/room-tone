@@ -150,9 +150,10 @@ private fun Results(now: Metrics) {
         Text(
             if (Scan.searching) "Designing a layout for ${Scan.panels} panels…"
             else if (p == null) verdict(now.rt)
-            else if (cut >= 5) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
+            else if (cut >= 15) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
+            else if (cut >= 5) "With ${p.panels} panels the echo is only $cut% shorter. A room this size needs more than that."
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
-            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
+            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 15) Look.good else Look.warn)
         // Once there is a plan the agents' record needs the room, and the buttons below speak for themselves.
         if (p == null) Text("Measured from where you are, for sound coming from the speaker. Drag the speaker to move it.", fontSize = 16.sp, color = Look.soft)
     }
