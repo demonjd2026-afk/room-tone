@@ -25,8 +25,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val ROOM_STAGE = "room-stage"
-/** Pointer positions arrive in these units; the figure was measured in Headroom on the same emulator. */
-private const val POINTER_UNITS_PER_METRE = 1700f
+/**
+ * Pointer and hand positions arrive in these units. Measured on the emulator: a press on the speaker, 2.544 m
+ * ahead, reported a depth of 5335.5.
+ */
+private const val POINTER_UNITS_PER_METRE = 2100f
 private const val TAG = "RoomTone"
 
 /** What the room scan has found so far. Shared so the launcher window, which is always in view, can show it. */
@@ -158,7 +161,8 @@ private fun RoomStage() {
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val pressedOn = remember { arrayOfNulls<String>(1) }
-    val grabX = remember { FloatArray(3) }
+    val grabX = remember { FloatArray(4) } // the hand where it took hold (x, y, z), and the gain
+    val held = remember { BooleanArray(1) }
     SpatialView(
         // A tap on a panel in the room turns that spot down: press and release on the same panel.
         // The speaker can be taken hold of and carried.
@@ -169,7 +173,7 @@ private fun RoomStage() {
                 if (p.isUpEvent()) {
                     if (pressedOn[0] == RoomScene.SPEAKER_NAME) {
                         // Let go of the speaker: the readings follow it, and so does any plan already made.
-                        Log.i(TAG, "speaker: dropped after moving %.0f, %.0f, %.0f pointer units (%s)".format(p.x - grabX[0], p.y - grabX[1], p.z - grabX[2], p.kind))
+                        Log.i(TAG, "speaker: dropped (%s)".format(p.kind))
                         if (scene.dropSpeaker() && Scan.proposal != null) design(ui)
                     } else {
                         val patch = scene.panelNamed(name)
@@ -180,18 +184,29 @@ private fun RoomStage() {
                         }
                     }
                     pressedOn[0] = null
+                    held[0] = false
                 } else if (p.pressed && pressedOn[0] == null) {
                     pressedOn[0] = name
-                    if (name == RoomScene.SPEAKER_NAME && !Scan.searching) {
-                        grabX[0] = p.x; grabX[1] = p.y; grabX[2] = p.z
-                        scene.grabSpeaker()
+                } else if (p.pressed && pressedOn[0] == RoomScene.SPEAKER_NAME && !Scan.searching) {
+                    // The speaker follows the hand, not the point being looked at: that point sits on the speaker itself and
+                    // would chase its own tail. The hand is close and the speaker far, so the hand's movement is scaled up by
+                    // how much further away the speaker is, which keeps it under the hand as seen from the head.
+                    val hand = runCatching { p.inputDevicePose.rawPosition }.getOrNull()
+                    if (hand != null && hand.isValid()) {
+                        if (!held[0]) {
+                            // The first sample after the press is the reference; the press itself reports where the eyes are.
+                            held[0] = true
+                            grabX[0] = hand.x; grabX[1] = hand.y; grabX[2] = hand.z
+                            val (range, cosine) = scene.grabSpeaker()
+                            val reach = (kotlin.math.abs(hand.z) / POINTER_UNITS_PER_METRE / cosine.coerceAtLeast(0.3f)).coerceAtLeast(0.3f)
+                            grabX[3] = range / reach
+                            Log.i(TAG, "speaker: held, hand %.2f m out, speaker %.2f m out, gain %.1f".format(reach, range, grabX[3]))
+                        } else {
+                            scene.moveSpeaker(
+                                (hand.x - grabX[0]) / POINTER_UNITS_PER_METRE * grabX[3],
+                                -(hand.z - grabX[2]) / POINTER_UNITS_PER_METRE * grabX[3])
+                        }
                     }
-                } else if (p.pressed && pressedOn[0] == RoomScene.SPEAKER_NAME) {
-                    // Sideways follows the hand. A mouse has no depth, so with one, up the screen means further away.
-                    val right = (p.x - grabX[0]) / POINTER_UNITS_PER_METRE
-                    val away = if (p.kind == com.pico.spatial.ui.foundation.gesture.data.InteractionKind.Pointer) -(p.y - grabX[1]) / POINTER_UNITS_PER_METRE
-                    else -(p.z - grabX[2]) / POINTER_UNITS_PER_METRE
-                    scene.moveSpeaker(right, away)
                 }
                 true
             }

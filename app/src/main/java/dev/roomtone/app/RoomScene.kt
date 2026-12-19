@@ -110,8 +110,22 @@ class RoomScene {
         refresh()
     }
 
-    /** The user has taken hold of the speaker. */
-    fun grabSpeaker() { grabbedAt = fitted?.let { speaker(it) } }
+    /**
+     * The user has taken hold of the speaker. Returns how far it is from them along the floor, in metres, and the
+     * cosine of the angle between that direction and straight ahead.
+     */
+    fun grabSpeaker(): Pair<Float, Float> {
+        val f = fitted ?: return 3f to 1f
+        val at = speaker(f)
+        grabbedAt = at
+        val ear = listener(f)
+        val dx = at.x - ear.x; val dz = at.z - ear.z
+        val range = sqrt(dx * dx + dz * dz).coerceAtLeast(0.5f)
+        var fx = viewer?.forwardX ?: 0f; var fz = viewer?.forwardZ ?: -1f
+        val n = sqrt(fx * fx + fz * fz)
+        if (n < 1e-3f) { fx = 0f; fz = -1f } else { fx /= n; fz /= n }
+        return range to ((dx * fx + dz * fz) / range)
+    }
 
     /**
      * Moves the held speaker by [right] metres to the wearer's right and [away] metres further from them, at the
