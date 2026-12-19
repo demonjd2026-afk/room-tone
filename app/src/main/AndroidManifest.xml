@@ -23,7 +23,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Default WindowContainer: planar, 1180x600 dp, glass background. Keys as in PICO's samples. -->
+            <!-- Default WindowContainer: planar, 1180x650 dp, glass background. Keys as in PICO's samples. -->
             <meta-data android:name="pico.spatial.windowcontainer.id" android:value="Home" />
             <meta-data android:name="pico.spatial.windowcontainer.style" android:value="1" />
             <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1180x540" />

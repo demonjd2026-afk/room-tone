@@ -1,0 +1,11 @@
+{
+ "rows": 72000,
+ "held_out": 6000,
+ "barron_alone_mae_db": 0.4210950434207916,
+ "ensemble_mae_db": 0.16242222487926483,
+ "ensemble_p95_db": 0.4517788589000702,
+ "r2_on_clarity": 0.9963010549545288,
+ "mean_spread_db": 0.09022586792707443,
+ "error_when_spread_low_db": 0.12974780797958374,
+ "error_when_spread_high_db": 0.19509664177894592
+}

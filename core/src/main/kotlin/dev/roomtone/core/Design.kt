@@ -58,29 +58,39 @@ object Designer {
      * the same result, so a plan shown to the user can be reproduced.
      */
     fun search(room: Room, brief: Brief, seed: Long = 7, population: Int = 40, generations: Int = 30, keep: Int = 3): SearchResult {
-        val random = Random(seed)
-        var evaluations = 0
-        // Layouts are drawn one after another, so the seed fixes them; scoring them is independent work and is shared between cores.
-        fun evaluate(layouts: List<List<Patch>>): List<Plan> {
-            evaluations += layouts.size
-            return layouts.parallelStream().map { plan(room, it, brief) }.collect(java.util.stream.Collectors.toList())
-        }
+        val untreated = plan(room, emptyList(), brief)
+        val best = ArrayList<Float>()
+        val pool = evolve(room, brief, Random(seed), population, generations, emptyList(), best) { plan(room, it, brief) }
+        val distinct = pool.distinctBy { p -> p.patches.sortedBy { it.hashCode() } }.take(keep)
+        return SearchResult(distinct, untreated, best, 1 + population + generations * (population - population / 4))
+    }
 
-        val untreated = evaluate(listOf(emptyList())).first()
-        var pool = evaluate(List(population) { randomLayout(room, brief, random) }).sortedByDescending { it.score }
-        val best = mutableListOf(pool.first().score)
+    /**
+     * The search itself, for any way of scoring a layout: the full simulator, or something faster.
+     * Starts from [seeds] topped up with random layouts; returns the final pool, best first.
+     * Layouts are drawn one after another, so the random source fixes them; scoring is shared between cores.
+     */
+    fun evolve(
+        room: Room, brief: Brief, random: Random, population: Int, generations: Int,
+        seeds: List<List<Patch>>, trace: MutableList<Float>? = null, score: (List<Patch>) -> Plan,
+    ): List<Plan> {
+        fun evaluate(layouts: List<List<Patch>>): List<Plan> =
+            layouts.parallelStream().map { score(it) }.collect(java.util.stream.Collectors.toList())
+
+        val start = seeds.take(population) + List((population - seeds.size).coerceAtLeast(0)) { randomLayout(room, brief, random) }
+        var pool = evaluate(start).sortedByDescending { it.score }
+        trace?.add(pool.first().score)
         repeat(generations) {
-            val parents = pool.take(population / 4)
+            val parents = pool.take((population / 4).coerceAtLeast(1))
             val children = evaluate(List(population - parents.size) {
                 val a = parents[random.nextInt(parents.size)].patches
                 val b = parents[random.nextInt(parents.size)].patches
                 mutate(room, brief, cross(room, brief, a, b, random), random)
             })
             pool = (parents + children).sortedByDescending { it.score }
-            best += pool.first().score
+            trace?.add(pool.first().score)
         }
-        val distinct = pool.distinctBy { p -> p.patches.sortedBy { it.hashCode() } }.take(keep)
-        return SearchResult(distinct, untreated, best, evaluations)
+        return pool
     }
 
     private fun randomPatch(room: Room, brief: Brief, random: Random): Patch {
@@ -91,7 +101,7 @@ object Designer {
         return Patch(face, u, v, brief.panelWidth, brief.panelHeight, Material.PANEL)
     }
 
-    private fun randomLayout(room: Room, brief: Brief, random: Random): List<Patch> {
+    internal fun randomLayout(room: Room, brief: Brief, random: Random): List<Patch> {
         val out = ArrayList<Patch>()
         var tries = 0
         while (out.size < brief.panels && tries++ < 2000) {

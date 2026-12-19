@@ -15,3 +15,20 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("passed", "failed"); showStandardStreams = true }
 }
+
+// Training data for the clarity network, made by the same simulator the app uses.
+tasks.register<JavaExec>("dataset") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.roomtone.tools.Dataset")
+    args = listOf((project.findProperty("rows") ?: "60000").toString(), layout.buildDirectory.file("clarity-dataset.csv").get().asFile.path)
+}
+
+tasks.register<JavaExec>("ranking") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.roomtone.tools.Ranking")
+}
+
+tasks.register<JavaExec>("harness") {
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.roomtone.tools.Harness")
+}

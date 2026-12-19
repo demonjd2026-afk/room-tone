@@ -90,8 +90,9 @@ object Acoustics {
      * Every path from [source] to [listener] that arrives within [window] seconds of the direct sound, by the
      * image-source method. Each image is a mirrored copy of the speaker; the straight line from it to the listener
      * crosses one mirrored wall per bounce, and at each crossing the path loses what the material there absorbs.
+     * [maxBounces] cuts the tracing short; the default traces everything inside the window.
      */
-    fun response(room: Room, source: Point, listener: Point, window: Float = TRACED_SECONDS): Response {
+    fun response(room: Room, source: Point, listener: Point, window: Float = TRACED_SECONDS, maxBounces: Int = Int.MAX_VALUE): Response {
         require(room.contains(source) && room.contains(listener)) { "speaker and listener must be inside the room" }
         val direct = max(source.distanceTo(listener), 0.1f)
         val reach = direct + window * SPEED_OF_SOUND
@@ -101,11 +102,12 @@ object Acoustics {
         val to = floatArrayOf(listener.x, listener.y, listener.z)
         val low = arrayOf(Face.WALL_X0, Face.FLOOR, Face.WALL_Z0)
         val high = arrayOf(Face.WALL_X1, Face.CEILING, Face.WALL_Z1)
-        val span = IntArray(3) { kotlin.math.ceil(reach / size[it]).toInt() + 1 }
+        val span = IntArray(3) { minOf(kotlin.math.ceil(reach / size[it]).toInt() + 1, maxBounces) }
         val taps = ArrayList<Tap>()
         val img = FloatArray(3)
         val index = IntArray(3)
         for (i in -span[0]..span[0]) for (j in -span[1]..span[1]) for (k in -span[2]..span[2]) {
+            if (kotlin.math.abs(i) + kotlin.math.abs(j) + kotlin.math.abs(k) > maxBounces) continue
             index[0] = i; index[1] = j; index[2] = k
             for (a in 0..2) img[a] = index[a] * size[a] + (if (index[a] % 2 == 0) from[a] else size[a] - from[a])
             val dx = to[0] - img[0]; val dy = to[1] - img[1]; val dz = to[2] - img[2]

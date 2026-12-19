@@ -45,7 +45,7 @@ object Scan {
 data class Metrics(val rt: Float, val clarity: Float, val flutter: Float)
 
 /** A layout the search settled on: the numbers after it, where the panels went, and how many layouts were tried. */
-data class Proposal(val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val tried: Int, val panels: Int)
+data class Proposal(val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val panels: Int, val steps: List<dev.roomtone.core.Step>)
 
 /** Any value as short text: arrays and lists by size and first items, so an unknown type still prints usefully. */
 private fun brief(v: Any?): String = when (v) {

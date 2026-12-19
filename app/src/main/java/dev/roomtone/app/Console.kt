@@ -159,17 +159,21 @@ private fun Results(now: Metrics) {
             if (p == null) {
                 Text("Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 Text(
-                    if (Scan.searching) "Trying panel layouts against the acoustic model."
-                    else "Find where ${Scan.panels} absorbing panels (0.6 m by 1.2 m) help speech most. Windows and doors stay clear.",
+                    if (Scan.searching) "A learned model proposes layouts, the physics simulator checks them, a critic rejects what does not hold up."
+                    else "Three agents place ${Scan.panels} absorbing panels (0.6 m by 1.2 m) where they help speech most. Windows and doors stay clear. Wall materials are assumed, so treat the numbers as a guide.",
                     fontSize = 16.sp, color = Look.ink,
                 )
             } else {
-                Text("Where the panels go. Tap a surface to keep it clear and the layout is designed again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                Text("Where the panels go. Tap a surface to keep it clear and the agents design again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 Surfaces(p)
-                Text(
-                    (if (p.panels < Scan.panels) "Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left. " else "") +
-                        "Best of %d layouts tried. Wall materials are assumed, so treat the numbers as a guide.".format(p.tried),
-                    fontSize = 14.sp, color = Look.soft)
+                if (p.panels < Scan.panels) Text("Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
+                // The record of how the plan was reached: which agent did what, with its own numbers.
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (step in p.steps) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(step.agent, modifier = Modifier.width(78.dp), fontSize = 14.sp, fontWeight = FontWeight(700), color = Look.accent)
+                        Text(step.text, modifier = Modifier.width(590.dp), fontSize = 14.sp, color = Look.soft)
+                    }
+                }
             }
         }
     }
@@ -248,16 +252,16 @@ private fun design(ui: kotlinx.coroutines.CoroutineScope) {
     ui.launch {
         val found = runCatching { withContext(Dispatchers.Default) { scene.design(count, banned) } }
             .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
-        val best = found?.plans?.firstOrNull()
+        val best = found?.best
         if (found != null && best != null) {
             scene.show(best.patches)
             val v = best.verdict
             Scan.proposal = Proposal(
                 Metrics(v.speechRt, v.speechClarity, v.flutter),
-                best.patches.groupingBy { it.face }.eachCount(),
-                found.evaluations, best.patches.size)
+                best.patches.groupingBy { it.face }.eachCount(), best.patches.size, found.steps)
             Log.i("RoomTone", "plan: kept clear ${banned.map { RoomScene.SHORT[it] }}")
-            Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.evaluations))
+            Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.screened))
+            for (step in found.steps) Log.i("RoomTone", "plan: ${step.agent}: ${step.text}")
         } else Scan.headline = "The search did not finish. See the log."
         Scan.searching = false
     }

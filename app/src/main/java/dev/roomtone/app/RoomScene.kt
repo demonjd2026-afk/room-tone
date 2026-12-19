@@ -89,15 +89,15 @@ class RoomScene {
     }
 
     /**
-     * Searches panel layouts for this room. Pure arithmetic, safe to run off the main thread.
+     * Has the three agents design a layout for this room. Pure arithmetic, safe to run off the main thread.
      * Windows and doors found in the scan are kept clear.
      */
-    fun design(panels: Int, banned: Set<Face>): SearchResult? {
+    fun design(panels: Int, banned: Set<Face>): dev.roomtone.core.Design? {
         val f = fitted ?: return null
         val faces = SURFACES.filter { it !in banned }
         if (faces.isEmpty()) return null
         val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear, faces = faces)
-        return Designer.search(f.room, brief)
+        return dev.roomtone.core.Studio.design(f.room, brief)
     }
 
     /** A clap as the model says this room returns it, as it is or with the shown layout added. Off the main thread. */
