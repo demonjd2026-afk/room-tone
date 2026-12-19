@@ -33,18 +33,52 @@ class RoomScene {
     private var drawn = false
     private var fitted: Fitted? = null
     private var layout: List<Patch> = emptyList()
+    /** Name tags made by the view; placed beside the speaker and the listener once the room is drawn. */
+    var speakerTag: Entity? = null
+    var listenerTag: Entity? = null
+
+    /** Takes the tags into the scene and keeps them out of sight until there is something to name. */
+    fun adoptTags() {
+        for (tag in listOfNotNull(speakerTag, listenerTag)) {
+            tag.transform().setPosition(Vector3(0f, -50f, 0f))
+            root.addChild(tag)
+        }
+    }
     private var panels = Entity().apply { setName("Panels") }
 
-    /**
-     * Positions used until the user can place these. The view opens at the world origin looking along -z, so both
-     * are set out in front of it: the listener a little to the right, the speaker further away to the left.
-     * That the view opens at the origin is an assumption taken from the first capture, not from documentation.
-     */
-    fun speaker(f: Fitted) = inRoom(f, -1.3f, -3.4f)
-    fun listener(f: Fitted) = inRoom(f, 0.9f, -2.0f)
+    /** Where the wearer's head is in the world and the level direction it faces. */
+    class Viewer(val x: Float, val y: Float, val z: Float, val forwardX: Float, val forwardZ: Float)
 
-    private fun inRoom(f: Fitted, worldX: Float, worldZ: Float) = Point(
-        (worldX - f.origin.x).coerceIn(0.4f, f.room.length - 0.4f), 1.2f, (worldZ - f.origin.z).coerceIn(0.4f, f.room.width - 0.4f))
+    /** Set before [draw] when the headset reports its pose; null when it does not. */
+    var viewer: Viewer? = null
+
+    /**
+     * The listener is the wearer: the room is judged from where they stand. The speaker is set three metres
+     * away, thirty-two degrees to the right of where they face, so it is seen beside the control panel, not through it.
+     * Without a reported pose, the view is assumed to open at the origin facing -z, which is how the emulator starts.
+     */
+    fun listener(f: Fitted): Point {
+        val v = viewer ?: return inRoom(f, 0f, 0f, f.origin.y + 1.2f)
+        return inRoom(f, v.x, v.z, v.y)
+    }
+
+    fun speaker(f: Fitted): Point {
+        val v = viewer
+        val px = v?.x ?: 0f; val pz = v?.z ?: 0f
+        var fx = v?.forwardX ?: 0f; var fz = v?.forwardZ ?: -1f
+        val n = sqrt(fx * fx + fz * fz)
+        if (n < 1e-3f) { fx = 0f; fz = -1f } else { fx /= n; fz /= n }
+        // Forward turned 32 degrees to the right (with -z ahead, +x is to the right).
+        val c = cos(Math.toRadians(32.0)).toFloat(); val s = sin(Math.toRadians(32.0)).toFloat()
+        val dx = fx * c - fz * s; val dz = fx * s + fz * c
+        return inRoom(f, px + dx * 3f, pz + dz * 3f, f.origin.y + 1.2f)
+    }
+
+    /** A world position brought inside the room, clear of the walls, as a point in the room's own coordinates. */
+    private fun inRoom(f: Fitted, worldX: Float, worldZ: Float, worldY: Float) = Point(
+        (worldX - f.origin.x).coerceIn(0.4f, f.room.length - 0.4f),
+        (worldY - f.origin.y).coerceIn(0.5f, f.room.height - 0.3f),
+        (worldZ - f.origin.z).coerceIn(0.4f, f.room.width - 0.4f))
 
     fun draw(f: Fitted) {
         if (drawn) return
@@ -63,13 +97,22 @@ class RoomScene {
         val source = speaker(f)
         val ear = listener(f)
         ball(world(source), 0.09f, SPEAKER)
-        ball(world(ear), 0.07f, LISTENER)
-        line(world(source), world(ear), DIRECT, 0.006f)
+        speakerTag?.transform()?.apply {
+            setPosition(world(Point(source.x, source.y + 0.34f, source.z)))
+            setScaleVector(Vector3(TAG_SCALE, TAG_SCALE, TAG_SCALE)) // a panel's natural size is too small to read across a room
+        }
+        // Paths end short of the listener. The listener is the wearer, and a rod running into the eye fills the view.
+        fun short(from: Point): Point {
+            val d = from.distanceTo(ear)
+            val keep = (STOP_SHORT / d).coerceAtMost(0.5f)
+            return Point(ear.x + (from.x - ear.x) * keep, ear.y + (from.y - ear.y) * keep, ear.z + (from.z - ear.z) * keep)
+        }
+        line(world(source), world(short(source)), DIRECT, 0.006f)
         for (face in Face.entries) {
             val bounce = Acoustics.bouncePoint(r, face, source, ear)
             val colour = PATHS[face.ordinal % PATHS.size]
             line(world(source), world(bounce), colour, 0.004f)
-            line(world(bounce), world(ear), colour, 0.004f)
+            line(world(bounce), world(short(bounce)), colour, 0.004f)
             ball(world(bounce), 0.035f, colour)
         }
         val v = Acoustics.verdict(r, source, ear)
@@ -186,6 +229,9 @@ class RoomScene {
 
     companion object {
         val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.30f)
+        /** How far from the listener the drawn paths stop, metres. */
+        const val STOP_SHORT = 1.2f
+        const val TAG_SCALE = 3f
         val FRAME = Color4(0.70f, 0.97f, 1.00f, 0.95f)
         /** Where panels may go, in the order the control panel lists them. */
         val SURFACES = listOf(Face.CEILING, Face.WALL_X0, Face.WALL_X1, Face.WALL_Z0, Face.WALL_Z1)

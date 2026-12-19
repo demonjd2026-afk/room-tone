@@ -53,7 +53,7 @@ fun Console() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().background(Look.sheet).padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(Look.sheet).padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(Look.accent))
             Text("Room Tone", fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.ink)
@@ -119,8 +119,8 @@ private fun Results(now: Metrics) {
             else if (cut >= 5) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
             fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
-        Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare by ear plays the room now, then with panels.",
-            fontSize = 16.sp, color = Look.soft)
+        // Once there is a plan the agents' record needs the room, and the buttons below speak for themselves.
+        if (p == null) Text("Measured from where you are, for someone talking to you across this room.", fontSize = 16.sp, color = Look.soft)
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -170,8 +170,8 @@ private fun Results(now: Metrics) {
                 // The record of how the plan was reached: which agent did what, with its own numbers.
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (step in p.steps) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(step.agent, modifier = Modifier.width(78.dp), fontSize = 14.sp, fontWeight = FontWeight(700), color = Look.accent)
-                        Text(step.text, modifier = Modifier.width(590.dp), fontSize = 14.sp, color = Look.soft)
+                        Text(step.agent, modifier = Modifier.width(84.dp), fontSize = 15.sp, fontWeight = FontWeight(700), color = Look.accent)
+                        Text(step.text, modifier = Modifier.width(584.dp), fontSize = 15.sp, color = Look.ink)
                     }
                 }
             }

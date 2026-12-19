@@ -4,7 +4,10 @@ import android.util.Log
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pico.spatial.core.ecs.*
 import com.pico.spatial.core.math.*
 import com.pico.spatial.sense.base.AnchorUpdate
@@ -74,9 +77,11 @@ private fun RoomStage() {
     val ui = rememberCoroutineScope()
     val planes = Scan.planes
     val scene = remember { RoomScene() }
+    val head = remember { com.pico.spatial.tracking.hmd.HMDTrackingProvider() }
     var described by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
+        Log.i(TAG, "head: start ${runCatching { head.start() }}")
         Log.i(TAG, "stage: composed, tracking state ${runCatching { PlaneTrackingManager.state }.getOrNull()}")
         val subscription = PlaneTrackingManager.subscribeAnchorUpdate { update ->
             if (update.event == AnchorUpdate.Event.REMOVED) return@subscribeAnchorUpdate
@@ -108,6 +113,7 @@ private fun RoomStage() {
         onDispose {
             subscription.cancel()
             runCatching { PlaneTrackingManager.stop() }
+            runCatching { head.stop() }
         }
     }
 
@@ -118,6 +124,15 @@ private fun RoomStage() {
             delay(1500)
             val n = Scan.found.size
             if (n > 0 && n == last) {
+                // Where the wearer's head is and which way it faces, when the system will say; the scene is laid out around it.
+                val pose = runCatching { head.latestData?.hmdPose }.getOrNull()
+                Log.i(TAG, "head: support=${runCatching { head.supportState }.getOrNull()} state=${runCatching { head.state }.getOrNull()} pose=$pose")
+                if (pose != null) {
+                    val q = pose.rotation
+                    // The quaternion applied to "straight ahead" (0, 0, -1), kept level.
+                    val fx = -(2f * (q.x * q.z + q.w * q.y)); val fz = -(1f - 2f * (q.x * q.x + q.y * q.y))
+                    scene.viewer = RoomScene.Viewer(pose.position.x, pose.position.y, pose.position.z, fx, fz)
+                }
                 runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(Scan.found.toList())) }
                     .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.verdict = "Could not fit the room: ${it.message}" }
                 break
@@ -137,27 +152,25 @@ private fun RoomStage() {
     SpatialView(
         modifier = Modifier.fillMaxSize(),
         attachments = {
-            AttachmentPanel("hud") {
-                PicoTheme {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Room planes")
-                        Text(Scan.status)
-                        Text("Updates: ${Scan.updates}   Distinct planes: ${planes.size}")
-                        val byLabel = planes.values.groupingBy { it }.eachCount().toSortedMap()
-                        byLabel.forEach { (label, count) -> Text("$label: $count") }
-                        Button(onClick = { ui.launch { nav.closeStage() } }) { Text("Exit") }
-                    }
-                }
-            }
+            AttachmentPanel("speaker") { Tag("Speaker", Look.warn) }
+            AttachmentPanel("listener") { Tag("You", Look.ink) }
         },
         initial = { content, attachments ->
             content.addEntity(scene.root)
-            attachments.entity("hud")?.let { panel ->
-                content.addEntity(panel)
-                // To the right of the launcher window and nearer, so the window cannot hide it.
-                panel.components[TransformComponent::class.java]?.setPosition(Vector3(0.9f, 1.3f, -1.0f))
-                Log.i(TAG, "stage: results panel placed")
-            }
+            attachments.entity("speaker")?.let { scene.speakerTag = it }
+            attachments.entity("listener")?.let { scene.listenerTag = it }
+            scene.adoptTags()
         },
     )
+}
+
+/** A name floating beside something in the room. */
+@Composable
+private fun Tag(text: String, colour: androidx.compose.ui.graphics.Color) {
+    PicoTheme {
+        androidx.compose.foundation.layout.Box(
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Look.sheet.copy(alpha = 0.85f)).padding(horizontal = 18.dp, vertical = 8.dp)) {
+            Text(text, fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(700), color = colour)
+        }
+    }
 }
