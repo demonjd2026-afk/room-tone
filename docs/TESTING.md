@@ -28,6 +28,9 @@ In the emulator's toolbar, select the eye-and-hand tool (the first icon). With t
 | 7 | Press a surface chip, for example **Ceiling** | The chip reads "Ceiling off", no panels remain on the ceiling, and flutter gets worse |
 | 8 | Press and hold the yellow speaker, drag it sideways, release | The speaker follows the pointer; on release the paths, the readings and the design are worked out again |
 
+| 9 | Press **Where to hang them** | A list of every panel's place: the wall, metres from a corner, metres up from the floor |
+| 10 | Press the chip beside **Read again** (it reads "Plaster walls · Wood floor · Speech") and choose **Wood panelling** and **Carpet** | The room is read again and the echo time falls to about 0.44 s. Choose **Live music** and design again: far fewer panels, and the record says the Critic took the rest away |
+
 Also worth trying: **Read again** beside the title starts over from the room as it is now. Moving the emulator's camera 40 cm or more and stopping makes the readings follow you. Resizing the control panel scales its contents. Refusing the permission prompt explains why it is needed and asks again on the next press.
 
 ## Without the emulator
@@ -35,7 +38,7 @@ Also worth trying: **Read again** beside the title starts over from the room as 
 The acoustics, the learned model and the three agents are plain Kotlin and run on any desktop:
 
 ```
-./gradlew -PcoreOnly :core:test        # 38 tests
+./gradlew -PcoreOnly :core:test        # 41 tests
 ./gradlew -PcoreOnly :core:harness     # three agents against the plain physics search on 21 unseen rooms
 ./gradlew -PcoreOnly :core:ranking     # the learned model's ordering of layouts against the simulator
 ```

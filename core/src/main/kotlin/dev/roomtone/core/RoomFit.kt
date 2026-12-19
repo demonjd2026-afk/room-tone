@@ -64,8 +64,11 @@ object RoomFit {
      * [viewer] is where the wearer stands, in the planes' own coordinates, when that is known. A home is several
      * spaces on one floor plane, under ceilings of different heights; the room that matters is the one they are in.
      * So the floor and the ceiling are the ones over and under them, and "left" and "right" are taken from them.
+     *
+     * The headset reports shape and label, not material, so [walls] and [ground] are what the user says the walls
+     * and floor are made of; the defaults are painted plaster and a wood floor. The ceiling is taken to be plaster.
      */
-    fun fit(planes: List<Plane>, viewer: Point? = null): Fitted {
+    fun fit(planes: List<Plane>, viewer: Point? = null, walls: Material = Material.PLASTER, ground: Material = Material.WOOD_FLOOR): Fitted {
         fun over(p: Plane) = viewer != null && kotlin.math.abs(viewer.x - p.centre.x) <= p.halfX && kotlin.math.abs(viewer.z - p.centre.z) <= p.halfZ
         val floors = planes.filter { it.label == "FLOOR" && it.normal == Axis.Y }
         val floor = (floors.filter { over(it) }.ifEmpty { floors }).maxByOrNull { it.halfX * it.halfZ }
@@ -93,8 +96,8 @@ object RoomFit {
         val bare = Room(
             length = x1 - x0, height = tall, width = z1 - z0,
             base = mapOf(
-                Face.FLOOR to Material.WOOD_FLOOR, Face.CEILING to (if (open) Material.OPEN_SKY else Material.PLASTER), Face.WALL_X0 to Material.PLASTER,
-                Face.WALL_X1 to Material.PLASTER, Face.WALL_Z0 to Material.PLASTER, Face.WALL_Z1 to Material.PLASTER,
+                Face.FLOOR to ground, Face.CEILING to (if (open) Material.OPEN_SKY else Material.PLASTER), Face.WALL_X0 to walls,
+                Face.WALL_X1 to walls, Face.WALL_Z0 to walls, Face.WALL_Z1 to walls,
             ),
         )
         val patches = ArrayList<Patch>()

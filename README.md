@@ -4,7 +4,7 @@
 ![Platform](https://img.shields.io/badge/PICO%20OS-6-4d7fff)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF)
 ![Spatial SDK](https://img.shields.io/badge/PICO%20Spatial%20SDK-6.3.4-0B1020)
-![Tests](https://img.shields.io/badge/core%20tests-38%20passing-3fb950)
+![Tests](https://img.shields.io/badge/core%20tests-41%20passing-3fb950)
 
 Hear your room, then fix it. A PICO OS 6 spatial app where a design agent searches acoustic panel layouts for your real room with a learned model, verifies them with physics, and lets you hear the difference.
 
@@ -12,7 +12,7 @@ Hear your room, then fix it. A PICO OS 6 spatial app where a design agent search
 
 | Piece | State |
 |---|---|
-| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 38 tests pass on a desktop JVM |
+| `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 41 tests pass on a desktop JVM |
 | `app`: reads the room, shows the sound paths, designs a layout, draws it on the walls, plays before and after | Runs on the PICO Emulator 6.3.0 |
 | Demo video, packaged build | Not done |
 
@@ -21,6 +21,7 @@ Hear your room, then fix it. A PICO OS 6 spatial app where a design agent search
 1. **Reads the room.** Planes the headset reports (57 in the emulator's bedroom, with labels such as wall, window, bed, curtain) are fitted to a box. The largest walls set the footprint, because the floor plane can run on under a wall into the next space. Windows and doors become areas to keep clear, as does wall hidden behind furniture; curtains, beds and furniture count as absorption. Where the floor carries on past a wall line and no wall was seen, the gap is treated as an opening.
 2. **Says how it sounds where you stand.** The listener is the wearer, from the headset's own position. Echo time, speech clarity and flutter are shown, with the earliest sound paths from a speaker drawn in the room. Take hold of the speaker and carry it; the readings follow.
 3. **Designs a treatment.** Three agents place 8, 16 or 24 absorbing panels, only on stretches of wall and ceiling the headset actually saw. Tap a surface on the panel, or a single panel in the room, to keep it clear, and they design again around it.
+   It says where each panel hangs, in metres from a corner and from the floor, and takes panels away again if the room would end up deader than its purpose needs.
 4. **Lets you hear it.** Four claps as the room returns them now, then with the panels, in stereo: each traced reflection arrives from its own side.
 
 ## How it fits together
@@ -49,16 +50,16 @@ Weights are plain text in `core/src/main/resources` and run as ordinary Kotlin a
 
 - **Proposer** searches about 2,900 layouts with the learned model. Where the five networks disagree, a layout is marked down.
 - **Simulator** scores the Proposer's shortlist of 24 with the full physics.
-- **Critic** rejects any layout that leaves the room worse on any measure, records how wrong the learned model was, and has the best three polished using physics alone.
+- **Critic** rejects any layout that leaves the room worse on any measure, records how wrong the learned model was, and has the best three polished using physics alone. If the finished plan takes the room below the echo time its purpose calls for, the Critic removes panels until it does not.
 
 Nothing is shown that the simulator has not scored. The record of each design (what was screened, checked, rejected) is shown in the app.
 
-Against the plain physics search on 21 rooms neither had seen (`./gradlew -PcoreOnly :core:harness`), both judged by the simulator's score of the final plan:
+Against the plain physics search on 21 rooms neither had seen (`./gradlew -PcoreOnly :core:harness`), both judged by the simulator's score of the final plan, with the Critic's removal of surplus panels switched off so the two are like for like:
 
 | | Three agents | Physics search |
 |---|---|---|
-| Better final plan | 10 rooms | 11 rooms |
-| Mean score difference | 0.00 | |
+| Better final plan | 9 rooms | 12 rooms |
+| Mean score difference | -0.02 | |
 | Mean time, desktop | 0.6 s | 2.1 s |
 | Simulator runs per design | 101 | 941 |
 
@@ -71,7 +72,7 @@ The emulator's other scenes, from planes the app logged (`OtherRoomsTest`): the 
 ## Known limits
 
 - The model is an engineering approximation checked against textbook cases, not against measured rooms.
-- The headset reports shape and label, not material. Walls are assumed to be plaster and the floor wood; furniture absorption uses typical figures. Predicted values are a guide.
+- The headset reports shape and label, not material. The user says what the walls and floor are (plaster, brick, glass or wood panelling; wood, tile or carpet) and what the room is for (speech, live music, home cinema); the ceiling is taken to be plaster and furniture absorption uses typical figures. Predicted values are a guide.
 - Rooms are fitted as one box. An L-shaped room loses its smaller arm, and sloped ceilings are ignored. An opening into another space is assumed to return half the sound that reaches it; the space beyond is not modelled.
 - The sound covers five octave bands (250 Hz to 4 kHz) and places reflections left or right by arrival time and level. It is not a measured head, so nothing sounds above or behind, and flutter echo is not rendered.
 - The learned model was trained on random box rooms. A room unlike those will widen its error; the simulator's check is what guards against that.

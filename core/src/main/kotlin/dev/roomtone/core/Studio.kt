@@ -12,6 +12,8 @@ class Design(
     val screened: Int, val checked: Int, val rejected: Int, val refined: Int,
     /** How far the network's clarity was from the simulator's on the layouts that were checked, decibels. */
     val modelError: Float,
+    /** Panels the Critic removed because the room was better off without them. */
+    val trimmed: Int = 0,
 )
 
 /**
@@ -31,8 +33,11 @@ object Studio {
     private const val SHORTLIST = 24
     private const val POLISH_POPULATION = 16
     private const val POLISH_GENERATIONS = 5
+    /** How far below its target, in seconds, a room's echo time may fall before panels are taken away. */
+    private const val TOO_DEAD = 0.04f
 
-    fun design(room: Room, brief: Brief, net: Surrogate = Surrogate.shipped, seed: Long = 7): Design {
+    /** [trim] off leaves every panel in place, which is what a like-for-like comparison of the search needs. */
+    fun design(room: Room, brief: Brief, net: Surrogate = Surrogate.shipped, seed: Long = 7, trim: Boolean = true): Design {
         val steps = ArrayList<Step>()
         val random = Random(seed)
         val untreated = Designer.plan(room, emptyList(), brief)
@@ -73,10 +78,24 @@ object Studio {
         val polished = if (kept.isEmpty()) emptyList() else
             Designer.evolve(room, brief, random, POLISH_POPULATION, POLISH_GENERATIONS, kept.take(3).map { it.patches }) { Designer.plan(room, it, brief) }
         val refined = if (kept.isEmpty()) 0 else POLISH_POPULATION + POLISH_GENERATIONS * (POLISH_POPULATION - POLISH_POPULATION / 4)
-        val best = (polished + kept).maxByOrNull { it.score } ?: untreated
+        var best = (polished + kept).maxByOrNull { it.score } ?: untreated
         val before = kept.firstOrNull()?.score ?: untreated.score
-        steps += Step("Simulator", if (best.score > before + 0.01f) "Polishing %d variations with physics improved the plan further.".format(refined)
-            else "Polishing %d variations with physics found nothing better.".format(refined))
-        return Design(best, untreated, steps, screened, checked.size, rejected, refined, error)
+        var trimmed = 0
+        // Too much absorption is a fault too: a room well below its target sounds dead, and the panels cost money.
+        // While the plan undershoots the target, the Critic takes away the panel the room misses least, and stops
+        // before the echo time would rise past the target.
+        while (trim && best.patches.size > 1 && best.verdict.speechRt < brief.targetRt - TOO_DEAD) {
+            val current = best
+            val fewer = current.patches.indices.toList().parallelStream()
+                .map { i -> Designer.plan(room, current.patches.filterIndexed { j, _ -> j != i }, brief) }
+                .collect(java.util.stream.Collectors.toList()).maxByOrNull { it.score } ?: break
+            if (fewer.verdict.speechRt > brief.targetRt) break
+            best = fewer
+            trimmed++
+        }
+        steps += Step("Simulator", (if (best.score > before + 0.01f) "Polishing %d variations with physics improved the plan further.".format(refined)
+            else "Polishing %d variations with physics found nothing better.".format(refined)) +
+            (if (trimmed > 0) " The Critic then took %d panel%s away: more would leave the room too dead.".format(trimmed, if (trimmed == 1) "" else "s") else ""))
+        return Design(best, untreated, steps, screened, checked.size, rejected, refined, error, trimmed)
     }
 }

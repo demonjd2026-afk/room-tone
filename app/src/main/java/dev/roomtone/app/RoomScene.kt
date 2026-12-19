@@ -250,7 +250,8 @@ class RoomScene {
         val f = fitted ?: return null
         val faces = SURFACES.filter { it !in banned }
         if (faces.isEmpty()) return null
-        val brief = Brief(source = speaker(f), listener = listener(f), panels = panels, keepClear = f.keepClear + Scan.vetoes, faces = faces, support = f.support)
+        val brief = Brief(source = speaker(f), listener = listener(f), targetRt = Scan.use.target, panels = panels,
+            keepClear = f.keepClear + Scan.vetoes, faces = faces, support = f.support)
         return dev.roomtone.core.Studio.design(f.room, brief)
     }
 

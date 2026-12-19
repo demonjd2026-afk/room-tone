@@ -22,6 +22,23 @@ data class Brief(
     val support: Map<Face, List<Patch>> = emptyMap(),
 )
 
+/** Where to hang a panel, in words someone holding a tape measure can follow. */
+object Placement {
+    /**
+     * Distances are to the panel's nearest edges: along a wall from the corner on the left or right as you face
+     * that wall, and up from the floor; on the ceiling, from the left wall and the far wall.
+     * "Left", "right", "far" and "near" are the room's walls as the app names them.
+     */
+    fun describe(p: Patch): String = when (p.face) {
+        Face.WALL_Z0 -> "Far wall: %.1f m from its left corner, %.1f m up".format(p.u, p.v)
+        Face.WALL_Z1 -> "Near wall: %.1f m from its right corner, %.1f m up".format(p.u, p.v)
+        Face.WALL_X0 -> "Left wall: %.1f m from its right corner, %.1f m up".format(p.u, p.v)
+        Face.WALL_X1 -> "Right wall: %.1f m from its left corner, %.1f m up".format(p.u, p.v)
+        Face.CEILING -> "Ceiling: %.1f m from the left wall, %.1f m from the far wall".format(p.u, p.v)
+        Face.FLOOR -> "Floor: %.1f m from the left wall, %.1f m from the far wall".format(p.u, p.v)
+    }
+}
+
 /** A layout the search found, with the evidence for it. */
 data class Plan(val patches: List<Patch>, val verdict: Verdict, val score: Float)
 

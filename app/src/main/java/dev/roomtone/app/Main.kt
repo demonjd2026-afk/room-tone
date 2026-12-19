@@ -50,6 +50,13 @@ object Scan {
     /** Single spots the user tapped to turn down. Nothing is placed over them again. */
     var vetoes by mutableStateOf<List<dev.roomtone.core.Patch>>(emptyList())
     var proposal by mutableStateOf<Proposal?>(null)
+    /** What the user says the walls and the floor are made of; the headset cannot tell. */
+    var walls by mutableStateOf(dev.roomtone.core.Material.PLASTER)
+    var ground by mutableStateOf(dev.roomtone.core.Material.WOOD_FLOOR)
+    /** What the room is for, which sets how much echo it should keep. */
+    var use by mutableStateOf(Use.SPEECH)
+    /** Which detail the lower half of the control panel is showing. */
+    var page by mutableStateOf(Page.DETAIL)
     /** Goes up each time the user asks for the room to be read again. */
     var round by mutableIntStateOf(0)
     /** True while the user is carrying the speaker. */
@@ -59,7 +66,7 @@ object Scan {
     fun reset() {
         found.clear()
         metrics = null; proposal = null; paths = emptyList(); scene = null
-        vetoes = emptyList(); banned = emptySet(); searching = false; headline = ""
+        vetoes = emptyList(); banned = emptySet(); searching = false; headline = ""; page = Page.DETAIL
     }
     /**
      * The reported planes in the form the acoustics core reads, by the system's own id for each, so that when the
@@ -72,7 +79,20 @@ object Scan {
 data class Metrics(val rt: Float, val clarity: Float, val flutter: Float)
 
 /** A layout the search settled on: the numbers after it, where the panels went, and how many layouts were tried. */
-data class Proposal(val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val panels: Int, val steps: List<dev.roomtone.core.Step>)
+data class Proposal(
+    val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val panels: Int, val steps: List<dev.roomtone.core.Step>,
+    /** Where each panel hangs, in words for someone with a tape measure. */
+    val positions: List<String> = emptyList(),
+    /** Panels the Critic took away because the room was better off without them. */
+    val trimmed: Int = 0,
+)
+
+/** What a room is used for, and the echo time that suits it, in seconds. These are common guideline figures. */
+enum class Use(val label: String, val target: Float, val what: String) {
+    SPEECH("Speech", 0.5f, "speech"), MUSIC("Live music", 0.8f, "music"), CINEMA("Home cinema", 0.35f, "film sound")
+}
+
+enum class Page { DETAIL, POSITIONS, SETTINGS }
 
 /** The app: a control panel that is always in view, and a stage over the real room where the scene is drawn. */
 fun mainApp(scope: SpatialAppScope) = with(scope) {
@@ -155,7 +175,7 @@ private fun RoomStage() {
                 for (p in reported.sortedBy { it.label }) Log.i(TAG, "plane: %s %s %.2f %.2f %.2f %.2f %.2f %.2f".format(
                     p.label, p.normal, p.centre.x, p.centre.y, p.centre.z, p.halfX, p.halfY, p.halfZ))
                 val standing = scene.viewer?.let { dev.roomtone.core.Point(it.x, it.y, it.z) }
-                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(planes, standing)) }
+                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(planes, standing, Scan.walls, Scan.ground)) }
                     .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: no floor was found." }
                 fittedTo = n
                 break

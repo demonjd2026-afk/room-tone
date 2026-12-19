@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,6 +92,14 @@ fun Console() {
                     Scan.round++
                 },
             ) { Text("Read again", fontSize = 14.sp, fontWeight = FontWeight(600), color = Look.ink) }
+            if (Scan.metrics != null) Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "Room settings: wall and floor materials, and what the room is used for" },
+                colors = ButtonDefaults.buttonColors(containerColor = if (Scan.page == Page.SETTINGS) Look.accent else Look.card, contentColor = Look.ink),
+                onClick = { Sfx.play(Sfx.Kind.PRESS); Scan.page = if (Scan.page == Page.SETTINGS) Page.DETAIL else Page.SETTINGS },
+            ) {
+                Text("${Scan.walls.short()} walls · ${Scan.ground.short()} floor · ${Scan.use.label}", fontSize = 14.sp, fontWeight = FontWeight(600),
+                    color = if (Scan.page == Page.SETTINGS) Look.sheet else Look.ink)
+            }
         }
 
         if (Scan.metrics == null) {
@@ -157,7 +167,8 @@ private fun Results(now: Metrics) {
         Text(
             if (Scan.searching) "Designing a layout for ${Scan.panels} panels…"
             else if (p == null) verdict(now.rt)
-            else if (cut >= 15) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
+            else if (cut >= 15) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".") +
+                (if (p.trimmed > 0) " More would deaden the room." else "")
             else if (cut >= 5) "With ${p.panels} panels the echo is only $cut% shorter. A room this size needs more than that."
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
             fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 15) Look.good else Look.warn)
@@ -166,7 +177,7 @@ private fun Results(now: Metrics) {
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Measure("Echo time", "How long a sound hangs in the room. Under 0.6 s suits speech.",
+        Measure("Echo time", "How long a sound hangs in the room. About %.1f s suits %s.".format(Scan.use.target, Scan.use.what),
             "%.2f s".format(now.rt), rtColour(now.rt), p?.let { "%.2f s".format(it.after.rt) }, p?.let { rtColour(it.after.rt) })
         Measure("Speech clarity", "Higher is clearer. Above +2 dB is easy to follow.",
             "%+.1f dB".format(now.clarity), clarityColour(now.clarity), p?.let { "%+.1f dB".format(it.after.clarity) }, p?.let { clarityColour(it.after.clarity) })
@@ -180,7 +191,15 @@ private fun Results(now: Metrics) {
         if (p != null) Listen("With panels", true)
         if (p == null) Design()
         PanelCount()
+        if (p != null) Button(
+            modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "Where to hang each panel, in metres" },
+            colors = ButtonDefaults.buttonColors(containerColor = if (Scan.page == Page.POSITIONS) Look.accent else Look.card, contentColor = Look.ink),
+            onClick = { Sfx.play(Sfx.Kind.PRESS); Scan.page = if (Scan.page == Page.POSITIONS) Page.DETAIL else Page.POSITIONS },
+        ) { Text("Where to hang them", fontSize = 15.sp, fontWeight = FontWeight(600), color = if (Scan.page == Page.POSITIONS) Look.sheet else Look.ink) }
     }
+
+    if (Scan.page == Page.SETTINGS) { Settings(); return }
+    if (Scan.page == Page.POSITIONS && p != null) { Positions(p); return }
 
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -209,7 +228,7 @@ private fun Results(now: Metrics) {
                 if (Scan.vetoes.isEmpty()) Text("Tap a surface here, or a single panel in the room, to keep it clear. The agents design again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 else Refused()
                 Surfaces(p)
-                if (p.panels < Scan.panels) Text("Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
+                if (p.panels < Scan.panels && p.trimmed == 0) Text("Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
                 // The record of how the plan was reached: which agent did what, with its own numbers.
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (step in p.steps) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,10 +241,71 @@ private fun Results(now: Metrics) {
     }
 }
 
-private fun verdict(rt: Float) = when {
-    rt <= 0.6f -> "This room is well controlled for speech."
-    rt <= 1.0f -> "This room is a little echoey for speech."
-    else -> "This room is echoey: speech will sound washed out."
+private fun verdict(rt: Float): String {
+    val use = Scan.use
+    return when {
+        rt < use.target - 0.2f -> "This room is drier than ${use.what} needs."
+        rt <= use.target + 0.1f -> "This room is well controlled for ${use.what}."
+        rt <= use.target + 0.5f -> "This room is a little echoey for ${use.what}."
+        else -> "This room is echoey: ${use.what} will sound washed out."
+    }
+}
+
+private fun dev.roomtone.core.Material.short() = when (this) {
+    dev.roomtone.core.Material.PLASTER -> "Plaster"; dev.roomtone.core.Material.BRICK -> "Brick"
+    dev.roomtone.core.Material.GLASS -> "Glass"; dev.roomtone.core.Material.WOOD_PANEL -> "Wood"
+    dev.roomtone.core.Material.WOOD_FLOOR -> "Wood"; dev.roomtone.core.Material.TILE -> "Tile"
+    dev.roomtone.core.Material.RUG -> "Carpet"; else -> label
+}
+
+/** Where each panel hangs, in three columns. */
+@Composable
+private fun Positions(p: Proposal) {
+    Text("Where to hang each panel. Distances are to the panel's nearest edges; each panel is 0.6 m wide and 1.2 m tall.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+    val rows = (p.positions.size + 2) / 3
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        for (column in p.positions.chunked(rows.coerceAtLeast(1))) Column(Modifier.width(362.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (line in column) Text(line, fontSize = 13.sp, color = Look.ink)
+        }
+    }
+}
+
+/** What the headset cannot see: what the walls and floor are made of, and what the room is for. */
+@Composable
+private fun Settings() {
+    Text("The headset sees shapes, not materials. Tell Room Tone what this room is made of and used for; it reads the room again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+    val walls = listOf(dev.roomtone.core.Material.PLASTER, dev.roomtone.core.Material.BRICK, dev.roomtone.core.Material.GLASS, dev.roomtone.core.Material.WOOD_PANEL)
+    val floors = listOf(dev.roomtone.core.Material.WOOD_FLOOR, dev.roomtone.core.Material.TILE, dev.roomtone.core.Material.RUG)
+    Choice("Walls", walls.map { it.label }, walls.indexOf(Scan.walls)) { Scan.walls = walls[it]; reread() }
+    Choice("Floor", floors.map { it.label }, floors.indexOf(Scan.ground)) { Scan.ground = floors[it]; reread() }
+    Choice("Used for", Use.entries.map { "${it.label} (about %.1f s)".format(it.target) }, Scan.use.ordinal) {
+        // The purpose changes the target, not the room: the readings stand, and any plan is made again for it.
+        Scan.use = Use.entries[it]; Scan.proposal = null; Scan.page = Page.DETAIL
+        Scan.scene?.show(emptyList())
+    }
+}
+
+private fun reread() {
+    Scan.proposal = null; Scan.vetoes = emptyList()
+    Scan.headline = "Reading the room again"
+    Scan.page = Page.DETAIL
+    Scan.round++
+}
+
+/** One row of the settings: a name and the options, with the chosen one lit. */
+@Composable
+private fun Choice(name: String, options: List<String>, chosen: Int, pick: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, modifier = Modifier.width(84.dp), fontSize = 16.sp, color = Look.soft)
+        options.forEachIndexed { i, option ->
+            val on = i == chosen
+            Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "$name: $option" + if (on) ", selected" else "" },
+                colors = ButtonDefaults.buttonColors(containerColor = if (on) Look.accent else Look.card, contentColor = if (on) Look.sheet else Look.ink),
+                onClick = { if (!Scan.searching && !on) { Sfx.play(Sfx.Kind.PRESS); pick(i) } },
+            ) { Text(option, fontSize = 15.sp, fontWeight = FontWeight(600), color = if (on) Look.sheet else Look.ink) }
+        }
+    }
 }
 
 /** Says how many single spots were turned down in the room, and takes them back on a tap. */
@@ -251,7 +331,9 @@ private fun Surfaces(p: Proposal) {
         for (face in RoomScene.SURFACES) {
             val off = face in Scan.banned
             Button(
-                modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics {
+                    contentDescription = (RoomScene.NAMES[face] ?: "Surface") + (if (off) ": kept clear. Press to allow panels here" else ": ${p.placed[face] ?: 0} panels. Press to keep it clear")
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = if (off) Look.sheet else Look.raised, contentColor = if (off) Look.soft else Look.ink),
                 onClick = {
                     if (Scan.searching) return@Button
@@ -313,7 +395,15 @@ private fun Listen(label: String, treated: Boolean?) {
 internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
     val scene = Scan.scene ?: return
     if (Scan.searching) return
+    // A room already at its target needs nothing hung in it, and saying so is the honest design.
+    val now = Scan.metrics
+    if (now != null && now.rt <= Scan.use.target + 0.03f) {
+        Scan.headline = "No panels needed for ${Scan.use.what} here."
+        Sfx.play(Sfx.Kind.DONE)
+        return
+    }
     Scan.searching = true
+    Scan.page = Page.DETAIL
     Sfx.play(Sfx.Kind.PRESS)
     val count = Scan.panels
     val banned = Scan.banned
@@ -326,7 +416,8 @@ internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
             val v = best.verdict
             Scan.proposal = Proposal(
                 Metrics(v.speechRt, v.speechClarity, v.flutter),
-                best.patches.groupingBy { it.face }.eachCount(), best.patches.size, found.steps)
+                best.patches.groupingBy { it.face }.eachCount(), best.patches.size, found.steps,
+                best.patches.sortedWith(compareBy({ it.face.ordinal }, { it.u }, { it.v })).map { dev.roomtone.core.Placement.describe(it) }, found.trimmed)
             Log.i("RoomTone", "plan: kept clear ${banned.map { RoomScene.SHORT[it] }}")
             Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.screened))
             for (step in found.steps) Log.i("RoomTone", "plan: ${step.agent}: ${step.text}")
@@ -357,7 +448,7 @@ private fun PanelCount() {
         for (n in listOf(8, 16, 24)) {
             val on = Scan.panels == n
             Button(
-                modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "Use up to $n panels" + if (on) ", selected" else "" },
                 colors = ButtonDefaults.buttonColors(containerColor = if (on) Look.accent else Look.card, contentColor = if (on) Look.sheet else Look.ink),
                 onClick = { if (!Scan.searching) { Scan.panels = n; if (Scan.proposal != null) design(ui) } },
             ) { Text("$n", fontSize = 16.sp, fontWeight = FontWeight(700), color = if (on) Look.sheet else Look.ink) }
@@ -365,6 +456,6 @@ private fun PanelCount() {
     }
 }
 
-private fun rtColour(v: Float) = if (v <= 0.6f) Look.good else if (v <= 1.0f) Look.warn else Look.bad
+private fun rtColour(v: Float) = Scan.use.target.let { t -> if (v < t - 0.2f) Look.warn else if (v <= t + 0.1f) Look.good else if (v <= t + 0.5f) Look.warn else Look.bad }
 private fun clarityColour(v: Float) = if (v >= 2f) Look.good else if (v >= -2f) Look.warn else Look.bad
 private fun flutterColour(v: Float) = if (v <= 0.4f) Look.good else if (v <= 0.7f) Look.warn else Look.bad

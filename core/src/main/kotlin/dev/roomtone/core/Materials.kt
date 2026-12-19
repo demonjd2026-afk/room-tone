@@ -14,6 +14,9 @@ object Bands {
  */
 enum class Material(val label: String, private vararg val alpha: Float) {
     PLASTER("Painted plaster", 0.01f, 0.01f, 0.02f, 0.02f, 0.02f, 0.03f),
+    BRICK("Bare brick or concrete", 0.03f, 0.03f, 0.03f, 0.04f, 0.05f, 0.07f),
+    WOOD_PANEL("Wood panelling", 0.28f, 0.22f, 0.17f, 0.09f, 0.10f, 0.11f),
+    TILE("Tile or stone floor", 0.01f, 0.01f, 0.01f, 0.02f, 0.02f, 0.02f),
     GYPSUM("Gypsum board", 0.29f, 0.10f, 0.05f, 0.04f, 0.07f, 0.09f),
     WOOD_FLOOR("Wood floor", 0.15f, 0.11f, 0.10f, 0.07f, 0.06f, 0.07f),
     GLASS("Window glass", 0.35f, 0.25f, 0.18f, 0.12f, 0.07f, 0.04f),

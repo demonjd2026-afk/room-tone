@@ -5,7 +5,8 @@ import kotlin.random.Random
 
 /**
  * The three-agent design against the plain physics search, on rooms neither has seen.
- * Both are judged by the full simulator's score of their final plan. Run with: ./gradlew :core:harness
+ * Both are judged by the full simulator's score of their final plan, with every panel left in place: the Critic's
+ * removal of surplus panels is switched off, since the plain search has no such step. Run with: ./gradlew :core:harness
  */
 object Harness {
     @JvmStatic fun main(args: Array<String>) {
@@ -22,7 +23,7 @@ object Harness {
         }
         var wins = 0; var ties = 0; var tA = 0L; var tB = 0L; var gain = 0.0; var simA = 0; var err = 0.0
         for ((name, room, brief) in cases) {
-            var t = System.nanoTime(); val a = Studio.design(room, brief); val msA = (System.nanoTime() - t) / 1_000_000
+            var t = System.nanoTime(); val a = Studio.design(room, brief, trim = false); val msA = (System.nanoTime() - t) / 1_000_000
             t = System.nanoTime(); val b = Designer.search(room, brief); val msB = (System.nanoTime() - t) / 1_000_000
             val sa = a.best.score; val sb = b.plans.first().score
             if (sa > sb + 0.02f) wins++ else if (sa >= sb - 0.02f) ties++
