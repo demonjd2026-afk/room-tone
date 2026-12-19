@@ -27,7 +27,7 @@ object Scan {
     var status by mutableStateOf("Not started")
     var updates by mutableIntStateOf(0)
     var verdict by mutableStateOf("")
-    var headline by mutableStateOf("See how this room treats sound, then improve it.")
+    var headline by mutableStateOf("")
     var metrics by mutableStateOf<Metrics?>(null)
     var paths by mutableStateOf<List<PathRow>>(emptyList())
     var scene: RoomScene? = null
