@@ -22,11 +22,13 @@ In the emulator's toolbar, select the eye-and-hand tool (the first icon). With t
 | 1 | Press **Read this room**, then **Allow** on the system prompt | The room's outline in cyan, a yellow speaker to the right with coloured sound paths, and three readings. In the emulator's bedroom: 7.0 m by 5.5 m, echo time about 0.77 s |
 | 2 | Press **Hear this room** | Four claps as the room returns them, in stereo, louder in the right ear |
 | 3 | Press **Design a treatment** | "Designing a layout for 16 panels…", then cyan panels on the walls and ceiling, each reading shown before and after, and four lines recording what the Proposer, Simulator and Critic did |
-| 4 | Press **Compare by ear** | The claps for the room now, a pause, then with the panels. The second set rings for less time |
+| 4 | Press **Compare the echo alone** | One clap's echo for the room now, a pause, then with the panels: only what arrives more than 50 ms after the clap, the part that blurs speech. The second is quieter and dies away sooner. **Now** and **With panels** play the full claps |
 | 5 | Press **24** under Panels | A new design with 24 panels; the readings improve further |
 | 6 | Point at a panel in the room and tap it | A red crossed frame at that spot, the panel moved elsewhere, and "You refused 1 spot" on the control panel, with **Undo** |
 | 7 | Press a surface chip, for example **Ceiling** | The chip reads "Ceiling off", no panels remain on the ceiling, and flutter gets worse |
 | 8 | Press and hold the yellow speaker, drag it sideways, release | The speaker follows the pointer; on release the paths, the readings and the design are worked out again |
+
+Also worth trying: **Read again** beside the title starts over from the room as it is now. Moving the emulator's camera 40 cm or more and stopping makes the readings follow you. Resizing the control panel scales its contents. Refusing the permission prompt explains why it is needed and asks again on the next press.
 
 ## Without the emulator
 

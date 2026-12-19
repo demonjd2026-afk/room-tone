@@ -51,6 +51,17 @@ object Scan {
     /** Single spots the user tapped to turn down. Nothing is placed over them again. */
     var vetoes by mutableStateOf<List<dev.roomtone.core.Patch>>(emptyList())
     var proposal by mutableStateOf<Proposal?>(null)
+    /** Goes up each time the user asks for the room to be read again. */
+    var round by mutableIntStateOf(0)
+    /** True while the user is carrying the speaker. */
+    var carrying = false
+
+    /** Back to the welcome screen, with nothing remembered. */
+    fun reset() {
+        planes.clear(); found.clear()
+        metrics = null; proposal = null; paths = emptyList(); scene = null
+        vetoes = emptyList(); banned = emptySet(); searching = false; headline = ""
+    }
     /** The reported planes in the form the acoustics core reads. */
     val found = ArrayList<dev.roomtone.core.Plane>()
 }
@@ -105,11 +116,24 @@ private fun RoomStage() {
             subscription.cancel()
             runCatching { PlaneTrackingManager.stop() }
             runCatching { head.stop() }
+            // The room view has gone: the control panel returns to its first screen, from which it can be opened again.
+            Scan.reset()
         }
     }
 
-    // Once planes have stopped arriving for a moment, fit the room and draw it.
-    LaunchedEffect(Unit) {
+    /** Where the wearer's head is and which way it faces, kept level; null when the system does not say. */
+    fun viewerNow(): RoomScene.Viewer? {
+        val pose = runCatching { head.latestData?.hmdPose }.getOrNull() ?: return null
+        val q = pose.rotation
+        // The quaternion applied to "straight ahead" (0, 0, -1).
+        val fx = -(2f * (q.x * q.z + q.w * q.y)); val fz = -(1f - 2f * (q.x * q.x + q.y * q.y))
+        return RoomScene.Viewer(pose.position.x, pose.position.y, pose.position.z, fx, fz)
+    }
+
+    // Once planes have stopped arriving for a moment, fit the room and draw it. Runs again when the user asks for
+    // the room to be read again. After that, keep the listener where the wearer is.
+    LaunchedEffect(Scan.round) {
+        scene.reset()
         var last = -1
         var waited = 0
         while (true) {
@@ -118,20 +142,30 @@ private fun RoomStage() {
             // Nothing after fifteen seconds: say so, so the user is not left watching "Reading the room".
             if (n == 0 && ++waited == 10) Scan.headline = "No walls or floor found yet. Look around the room slowly."
             if (n > 0 && n == last) {
-                // Where the wearer's head is and which way it faces, when the system will say; the scene is laid out around it.
-                val pose = runCatching { head.latestData?.hmdPose }.getOrNull()
-                Log.i(TAG, "head: support=${runCatching { head.supportState }.getOrNull()} state=${runCatching { head.state }.getOrNull()} pose=$pose")
-                if (pose != null) {
-                    val q = pose.rotation
-                    // The quaternion applied to "straight ahead" (0, 0, -1), kept level.
-                    val fx = -(2f * (q.x * q.z + q.w * q.y)); val fz = -(1f - 2f * (q.x * q.x + q.y * q.y))
-                    scene.viewer = RoomScene.Viewer(pose.position.x, pose.position.y, pose.position.z, fx, fz)
-                }
+                scene.viewer = viewerNow()
+                Log.i(TAG, "head: ${scene.viewer?.let { "%.2f, %.2f, %.2f".format(it.x, it.y, it.z) } ?: "not reported"}")
                 runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(Scan.found.toList())) }
                     .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: a floor and a ceiling are needed." }
                 break
             }
             last = n
+        }
+        // Follow the wearer: when they have moved 40 cm or turned 30 degrees and then stood still, judge the room from there.
+        var settled: RoomScene.Viewer? = null
+        while (true) {
+            delay(700)
+            if (!scene.ready || Scan.searching || Scan.playing || Scan.carrying) continue
+            val now = viewerNow() ?: continue
+            val was = scene.viewer ?: continue
+            val moved = kotlin.math.hypot(now.x - was.x, now.z - was.z)
+            val turned = now.forwardX * was.forwardX + now.forwardZ * was.forwardZ // cosine of the turn, both level and near unit length
+            if (moved < 0.4f && turned > 0.866f) { settled = null; continue }
+            val before = settled
+            settled = now
+            if (before == null || kotlin.math.hypot(now.x - before.x, now.z - before.z) > 0.08f) continue
+            Log.i(TAG, "head: moved %.2f m, readings follow".format(moved))
+            scene.follow(now)
+            settled = null
         }
     }
 
@@ -150,12 +184,14 @@ private fun RoomStage() {
                     if (pressedOn[0] == RoomScene.SPEAKER_NAME) {
                         // Let go of the speaker: the readings follow it, and so does any plan already made.
                         Log.i(TAG, "speaker: dropped (%s)".format(p.kind))
-                        if (scene.dropSpeaker() && Scan.proposal != null) design(ui)
+                        Scan.carrying = false
+                        if (scene.dropSpeaker()) { Sfx.play(Sfx.Kind.DROP); if (Scan.proposal != null) design(ui) }
                     } else {
                         val patch = scene.panelNamed(name)
                         if (patch != null && name == pressedOn[0] && !Scan.searching) {
                             Log.i(TAG, "veto: ${patch.face} at %.1f, %.1f".format(patch.u, patch.v))
                             Scan.vetoes = Scan.vetoes + patch
+                            Sfx.play(Sfx.Kind.REFUSE)
                             design(ui)
                         }
                     }
@@ -172,6 +208,7 @@ private fun RoomStage() {
                         if (!held[0]) {
                             // The first sample after the press is the reference; the press itself reports where the eyes are.
                             held[0] = true
+                            Scan.carrying = true
                             grabX[0] = hand.x; grabX[1] = hand.y; grabX[2] = hand.z
                             val (range, cosine) = scene.grabSpeaker()
                             val reach = (kotlin.math.abs(hand.z) / POINTER_UNITS_PER_METRE / cosine.coerceAtLeast(0.3f)).coerceAtLeast(0.3f)

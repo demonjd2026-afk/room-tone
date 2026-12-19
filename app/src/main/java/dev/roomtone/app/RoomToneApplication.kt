@@ -27,6 +27,8 @@ class LaunchActivity : SpatialLaunchActivity() {
 
     companion object {
         private var current: java.lang.ref.WeakReference<LaunchActivity>? = null
+        /** The user's answer to the last prompt: true allowed, false refused, null not answered yet. */
+        @Volatile var answer: Boolean? = null
 
         fun granted(context: android.content.Context) =
             context.checkSelfPermission(SPATIAL_DATA) == PackageManager.PERMISSION_GRANTED
@@ -35,6 +37,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         fun ask(context: android.content.Context): Boolean {
             val activity = (context as? android.app.Activity) ?: current?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
             Log.i("RoomTone", "app: asking for the spatial data permission from ${activity?.javaClass?.simpleName}")
+            answer = null
             activity?.requestPermissions(arrayOf(SPATIAL_DATA), 1) ?: return false
             return true
         }
@@ -43,5 +46,6 @@ class LaunchActivity : SpatialLaunchActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         Log.i("RoomTone", "app: permission answer ${permissions.toList()} -> ${grantResults.toList()}")
+        answer = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
     }
 }

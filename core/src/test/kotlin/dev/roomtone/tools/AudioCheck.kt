@@ -19,7 +19,7 @@ object AudioCheck {
     @JvmStatic fun main(args: Array<String>) {
         val tone = Class.forName("dev.roomtone.app.Tone")
         val instance = tone.getField("INSTANCE").get(null)
-        val render = tone.getMethod("render", Room::class.java, Point::class.java, Point::class.java, Float::class.java, Float::class.java)
+        val render = tone.getMethod("render", Room::class.java, Point::class.java, Point::class.java, Float::class.java, Float::class.java, Boolean::class.java)
         val f = RoomFit.fit(EmulatorBedroom.planes)
         // The app's own starting positions: the wearer at the world origin facing -z, the speaker 3 m away, 32 degrees to the right.
         val ear = Point(0f - f.origin.x, 1.25f, 0f - f.origin.z)
@@ -29,7 +29,18 @@ object AudioCheck {
         val out = File(args.getOrNull(0) ?: "build/audio").apply { mkdirs() }
         for ((name, room) in rooms) {
             val t0 = System.currentTimeMillis()
-            val pcm = render.invoke(instance, room, source, ear, 1f, 0f) as ShortArray
+            val pcm = render.invoke(instance, room, source, ear, 1f, 0f, false) as ShortArray
+            val echo = render.invoke(instance, room, source, ear, 1f, 0f, true) as ShortArray
+            wav(File(out, "echo-${name.replace(' ', '-')}.wav"), echo)
+            var top = 0
+            for (s in echo) top = maxOf(top, Math.abs(s.toInt()))
+            fun level(fromMs: Int, toMs: Int): Double {
+                var e = 0.0; var n = 0
+                for (i in fromMs * 48 until minOf(toMs * 48, echo.size / 2)) for (c in 0..1) { val v = echo[i * 2 + c] / 32768.0; e += v * v; n++ }
+                return if (n == 0) -120.0 else 10 * Math.log10(e / n + 1e-12)
+            }
+            println("AUDIO %-15s the echo alone: peak %.0f%% of full scale; level at 100-200 ms %.1f dB, 300-400 ms %.1f dB, 500-600 ms %.1f dB".format(
+                name, top / 327.67, level(100, 200), level(300, 400), level(500, 600)))
             val ms = System.currentTimeMillis() - t0
             wav(File(out, "claps-${name.replace(' ', '-')}.wav"), pcm)
             val frames = pcm.size / 2

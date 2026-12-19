@@ -93,19 +93,47 @@ class RoomScene {
         (worldY - f.origin.y).coerceIn(0.5f, f.room.height - 0.3f),
         (worldZ - f.origin.z).coerceIn(0.4f, f.room.width - 0.4f))
 
+    /** The room's outline. */
+    private var frame = Entity().apply { setName("Outline") }
+
+    /** Clears everything drawn, ready for the room to be read again. */
+    fun reset() {
+        for (group in listOf(frame, sound, panels)) runCatching { group.removeFromParent() }
+        frame = Entity().apply { setName("Outline") }
+        panels = Entity().apply { setName("Panels") }
+        drawn = false; fitted = null; layout = emptyList(); moved = null; grabbedAt = null; speakerBall = null
+        speakerTag?.transform()?.setPosition(Vector3(0f, -50f, 0f))
+    }
+
+    /** True once a room is drawn. */
+    val ready: Boolean get() = fitted != null
+
+    /**
+     * The wearer has moved or turned: the room is judged again from where they are now. The speaker stays put.
+     */
+    fun follow(v: Viewer) {
+        if (fitted == null) return
+        viewer = v
+        refresh()
+    }
+
     fun draw(f: Fitted) {
         if (drawn) return
         drawn = true
         fitted = f
+        root.addChild(frame)
         root.addChild(panels)
         val r = f.room
         fun world(p: Point) = Vector3(f.origin.x + p.x, f.origin.y + p.y, f.origin.z + p.z)
 
         // The twelve edges of the fitted box.
         val xs = floatArrayOf(0f, r.length); val ys = floatArrayOf(0f, r.height); val zs = floatArrayOf(0f, r.width)
-        for (y in ys) for (z in zs) line(world(Point(0f, y, z)), world(Point(r.length, y, z)), OUTLINE, 0.006f)
-        for (x in xs) for (z in zs) line(world(Point(x, 0f, z)), world(Point(x, r.height, z)), OUTLINE, 0.006f)
-        for (x in xs) for (y in ys) line(world(Point(x, y, 0f)), world(Point(x, y, r.width)), OUTLINE, 0.006f)
+        for (y in ys) for (z in zs) line(world(Point(0f, y, z)), world(Point(r.length, y, z)), OUTLINE, 0.006f, frame)
+        for (x in xs) for (z in zs) line(world(Point(x, 0f, z)), world(Point(x, r.height, z)), OUTLINE, 0.006f, frame)
+        for (x in xs) for (y in ys) line(world(Point(x, y, 0f)), world(Point(x, y, r.width)), OUTLINE, 0.006f, frame)
+        // The speaker is set down once, beside the control panel as first seen. After that it stays where it is
+        // unless the user carries it, even when they walk about.
+        moved = speaker(f)
 
         refresh()
     }
@@ -197,6 +225,11 @@ class RoomScene {
         Log.i("RoomTone", "scene: room %.2f x %.2f x %.2f m at %.2f,%.2f,%.2f; rt=%.2f s clarity=%.1f dB flutter=%.2f".format(
             r.length, r.width, r.height, f.origin.x, f.origin.y, f.origin.z, v.speechRt, v.speechClarity, v.flutter))
         Scan.metrics = Metrics(v.speechRt, v.speechClarity, v.flutter)
+        // A plan already on the walls is judged again from here too, without being redesigned.
+        if (layout.isNotEmpty()) Scan.proposal?.let { p ->
+            val t = Acoustics.verdict(r.with(r.patches + layout), source, ear)
+            Scan.proposal = p.copy(after = Metrics(t.speechRt, t.speechClarity, t.flutter))
+        }
         val k1 = 3 // the 1 kHz band
         val paths = Acoustics.arrivals(r, source, ear)
         val direct = paths.first().energy[k1]
@@ -222,20 +255,23 @@ class RoomScene {
     }
 
     /** A clap as the model says this room returns it, as it is or with the shown layout added. Off the main thread. */
-    fun clap(treated: Boolean): ShortArray? {
+    fun clap(treated: Boolean, echoOnly: Boolean = false): ShortArray? {
         val f = fitted ?: return null
         val room = if (treated) f.room.with(f.room.patches + layout) else f.room
         var fx = viewer?.forwardX ?: 0f; var fz = viewer?.forwardZ ?: -1f
         val n = sqrt(fx * fx + fz * fz)
         if (n < 1e-3f) { fx = 0f; fz = -1f } else { fx /= n; fz /= n }
-        return Tone.render(room, speaker(f), listener(f), -fz, fx) // the wearer's right, with -z ahead
+        return Tone.render(room, speaker(f), listener(f), -fz, fx, echoOnly) // the wearer's right, with -z ahead
 
     }
 
-    /** The room as it is, a pause, then the room with the shown layout. Off the main thread. */
+    /**
+     * The echo alone (see [Tone]) for the room as it is, a pause, then for the room with the shown layout.
+     * Off the main thread.
+     */
     fun compare(): ShortArray? {
-        val before = clap(false) ?: return null
-        val after = clap(true) ?: return null
+        val before = clap(false, echoOnly = true) ?: return null
+        val after = clap(true, echoOnly = true) ?: return null
         return Tone.sequence(before, after)
     }
 

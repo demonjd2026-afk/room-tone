@@ -3,6 +3,11 @@ package dev.roomtone.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,11 +58,31 @@ fun Console() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().background(Look.sheet).padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // The panel is designed at one size and scaled as a whole to whatever size the window is given, so resizing the
+    // window makes everything smaller or larger and never cuts anything off.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Look.sheet)) {
+    val fit = minOf(maxWidth / DESIGN_WIDTH, maxHeight / DESIGN_HEIGHT)
+    Column(
+        Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(DESIGN_WIDTH, DESIGN_HEIGHT)
+            .graphicsLayer(scaleX = fit, scaleY = fit, transformOrigin = TransformOrigin(0f, 0f))
+            .padding(horizontal = 28.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(Look.accent))
             Text("Room Tone", fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.ink)
             Text(Scan.headline, modifier = Modifier.padding(start = 12.dp), fontSize = 17.sp, color = Look.soft)
+            if (Scan.metrics != null) Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)),
+                colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
+                onClick = {
+                    if (Scan.searching) return@Button
+                    Sfx.play(Sfx.Kind.PRESS)
+                    Scan.proposal = null; Scan.vetoes = emptyList(); Scan.banned = emptySet()
+                    Scan.headline = "Reading the room again"
+                    Scan.round++
+                },
+            ) { Text("Read again", fontSize = 14.sp, fontWeight = FontWeight(600), color = Look.ink) }
         }
 
         if (Scan.metrics == null) {
@@ -73,14 +98,18 @@ fun Console() {
                 modifier = Modifier.clip(RoundedCornerShape(28.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
                 onClick = {
+                    Sfx.play(Sfx.Kind.PRESS)
                     ui.launch {
                         if (!LaunchActivity.granted(context)) {
                             if (!LaunchActivity.ask(context)) { Scan.headline = "Room Tone needs the spatial data permission. Reopen the app to allow it."; return@launch }
                             Scan.headline = "Allow access to read the shape of this room."
                             // The answer arrives in the system's own prompt; wait for it here, up to two minutes.
                             var waited = 0
-                            while (!LaunchActivity.granted(context) && waited++ < 400) delay(300)
-                            if (!LaunchActivity.granted(context)) { Scan.headline = "Without that permission the room cannot be read."; return@launch }
+                            while (!LaunchActivity.granted(context) && LaunchActivity.answer != false && waited++ < 400) delay(300)
+                            if (!LaunchActivity.granted(context)) {
+                                Scan.headline = "Room Tone cannot see the room without that permission. Press Read this room to be asked again."
+                                return@launch
+                            }
                         }
                         Scan.headline = "Reading the room"
                         runCatching { nav.openStage(ROOM_STAGE, style = StageStyle.Mixed) }
@@ -92,7 +121,12 @@ fun Console() {
             Results(Scan.metrics!!)
         }
     }
+    }
 }
+
+/** The size the control panel is laid out at; see [Console]. */
+private val DESIGN_WIDTH = 1180.dp
+private val DESIGN_HEIGHT = 560.dp
 
 @Composable
 private fun Step(number: String, title: String, text: String) {
@@ -133,7 +167,7 @@ private fun Results(now: Metrics) {
     }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (p != null) Listen("Compare by ear", null)
+        if (p != null) Listen("Compare the echo alone", null)
         Listen(if (p == null) "Hear this room" else "Now", false)
         if (p != null) Listen("With panels", true)
         if (p == null) Design()
@@ -272,6 +306,7 @@ internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
     val scene = Scan.scene ?: return
     if (Scan.searching) return
     Scan.searching = true
+    Sfx.play(Sfx.Kind.PRESS)
     val count = Scan.panels
     val banned = Scan.banned
     ui.launch {
@@ -287,6 +322,7 @@ internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
             Log.i("RoomTone", "plan: kept clear ${banned.map { RoomScene.SHORT[it] }}")
             Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.screened))
             for (step in found.steps) Log.i("RoomTone", "plan: ${step.agent}: ${step.text}")
+            Sfx.play(Sfx.Kind.DONE)
         } else Scan.headline = "The search did not finish. See the log."
         Scan.searching = false
     }

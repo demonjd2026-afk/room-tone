@@ -40,6 +40,13 @@ object Tone {
     /** Half the width of a head: how much sooner, at most, sound from one side reaches the nearer ear. */
     private const val EAR_LEAD_SAMPLES = 0.00026f * RATE
     private const val EAR_SHADOW = 0.3f
+    /**
+     * "The echo alone" leaves out the clap itself and everything in the first 50 ms, which the ear fuses with it,
+     * and plays only what arrives later: the part of a room's answer that blurs speech. It is turned up by the
+     * same fixed amount (3 dB) whatever the room, so two rooms can still be compared by loudness.
+     */
+    private const val ECHO_FROM = 0.050f
+    private const val ECHO_BOOST = 1.4f
 
     /** A band-pass filter (one octave wide) run over [x]. */
     private fun band(x: FloatArray, centre: Int): FloatArray {
@@ -79,11 +86,13 @@ object Tone {
      * The claps as heard at [listener] from [source] in [room], left and right samples interleaved.
      * [rightX] and [rightZ] point to the listener's right in the room's axes. Pure arithmetic: call it off the main thread.
      */
-    fun render(room: Room, source: Point, listener: Point, rightX: Float, rightZ: Float): ShortArray {
-        val one = response(room, source, listener, rightX, rightZ)
-        val frames = one.size / 2 + GAP * (CLAPS - 1)
+    fun render(room: Room, source: Point, listener: Point, rightX: Float, rightZ: Float, echoOnly: Boolean = false): ShortArray {
+        val one = response(room, source, listener, rightX, rightZ, echoOnly)
+        // The echo alone is one clap left to ring out, so its fading can be followed to the end.
+        val claps = if (echoOnly) 1 else CLAPS
+        val frames = one.size / 2 + GAP * (claps - 1)
         val out = FloatArray(frames * 2)
-        for (k in 0 until CLAPS) for (i in one.indices) out[k * GAP * 2 + i] += one[i]
+        for (k in 0 until claps) for (i in one.indices) out[k * GAP * 2 + i] += one[i]
         return ShortArray(out.size) { (out[it] * DRY_PEAK * 32767f).toInt().coerceIn(-32767, 32767).toShort() }
     }
 
@@ -96,7 +105,7 @@ object Tone {
     }
 
     /** What the room returns for one clap, interleaved stereo, with the direct sound's peak near 1. */
-    private fun response(room: Room, source: Point, listener: Point, rightX: Float, rightZ: Float): FloatArray {
+    private fun response(room: Room, source: Point, listener: Point, rightX: Float, rightZ: Float, echoOnly: Boolean): FloatArray {
         val r = Acoustics.response(room, source, listener)
         val direct = r.taps.first().energy
         val longest = RENDERED.maxOf { r.rt60[it] }
@@ -107,6 +116,7 @@ object Tone {
         // took, and a little sooner and louder in the ear on the side it comes from.
         val gains = FloatArray(RENDERED.size)
         for (tap in r.taps) {
+            if (echoOnly && tap.delaySeconds <= ECHO_FROM) continue
             val side = (tap.fromX * rightX + tap.fromZ * rightZ).coerceIn(-1f, 1f) // +1: from the right
             for (b in RENDERED.indices) gains[b] = sqrt(tap.energy[RENDERED[b]] / direct[RENDERED[b]])
             val at = tap.delaySeconds * RATE
@@ -142,6 +152,7 @@ object Tone {
                 for (i in 0 until length) out[(from + i) * 2 + ear] += part[i] * scale
             }
         }
+        if (echoOnly) for (i in out.indices) out[i] *= ECHO_BOOST
         return out
     }
 
