@@ -19,6 +19,9 @@ data class Patch(val face: Face, val u: Float, val v: Float, val width: Float, v
         face == o.face && u < o.u + o.width && o.u < u + width && v < o.v + o.height && o.v < v + height
 }
 
+/** Something standing in the room that soaks up sound but is not part of a wall: a cabinet side, a chair. */
+data class Furnishing(val area: Float, val material: Material)
+
 /**
  * A box-shaped room: [length] along x, [height] along y, [width] along z, one corner at the origin.
  * Each face has a base material; [patches] are what has been added to it (panels, a rug).
@@ -29,6 +32,7 @@ data class Room(
     val width: Float,
     val base: Map<Face, Material>,
     val patches: List<Patch> = emptyList(),
+    val furnishings: List<Furnishing> = emptyList(),
 ) {
     init {
         require(length > 0f && height > 0f && width > 0f)
@@ -67,6 +71,7 @@ data class Room(
             a += faceArea(face) * bare
             for (p in patches) if (p.face == face) a += p.area * (p.material.absorption(band) - bare)
         }
+        for (f in furnishings) a += f.area * f.material.absorption(band)
         return a
     }
 

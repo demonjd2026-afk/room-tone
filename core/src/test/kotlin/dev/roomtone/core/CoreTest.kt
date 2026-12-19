@@ -73,16 +73,28 @@ class CoreTest {
         assertTrue(after.speechClarity > before.speechClarity)
     }
 
-    @Test fun `flutter is high between bare facing walls and drops when one is treated at ear height`() {
+    @Test fun `flutter is high between bare facing walls and falls in proportion to what is covered`() {
         val before = Acoustics.flutter(bare, listener)
         assertTrue(before > 0.9f)
-        // Floor and ceiling at the listener, and both wall pairs, must all be broken for flutter to fall.
-        val treated = bare.with(listOf(
-            Patch(Face.WALL_X1, 1.7f, 0.6f, 0.6f, 1.2f, Material.PANEL),
-            Patch(Face.WALL_Z0, 3.7f, 0.6f, 0.6f, 1.2f, Material.PANEL),
-            Patch(Face.CEILING, 3.7f, 1.4f, 0.6f, 1.2f, Material.PANEL),
+        // The worst pair sets the figure, so one treated pair changes nothing while another is still bare.
+        val oneWall = bare.with(listOf(Patch(Face.WALL_X1, 0.5f, 0.6f, 3f, 1.4f, Material.PANEL)))
+        near(before, Acoustics.flutter(oneWall, listener), 1e-4f)
+        // Treat one surface of each pair near the listener and it falls a long way.
+        val all = bare.with(listOf(
+            Patch(Face.WALL_X1, 0.5f, 0.6f, 3f, 1.4f, Material.PANEL),
+            Patch(Face.WALL_Z0, 2.5f, 0.6f, 2.5f, 1.4f, Material.PANEL),
+            Patch(Face.CEILING, 2.5f, 0.5f, 2.5f, 3f, Material.PANEL),
         ))
-        assertTrue(Acoustics.flutter(treated, listener) < 0.1f)
+        val after = Acoustics.flutter(all, listener)
+        assertTrue(after < 0.35f, "after $after")
+        // Half the cover gives roughly half the gain: the figure is continuous, which the search can climb.
+        val half = bare.with(listOf(
+            Patch(Face.WALL_X1, 0.5f, 0.6f, 1.5f, 1.4f, Material.PANEL),
+            Patch(Face.WALL_Z0, 2.5f, 0.6f, 1.25f, 1.4f, Material.PANEL),
+            Patch(Face.CEILING, 2.5f, 0.5f, 1.25f, 3f, Material.PANEL),
+        ))
+        val mid = Acoustics.flutter(half, listener)
+        assertTrue(mid < before && mid > after, "before $before, half $mid, all $after")
     }
 
     private val brief = Brief(source, listener, keepClear = listOf(Patch(Face.WALL_Z1, 1.5f, 0.9f, 2f, 1.3f, Material.GLASS)))

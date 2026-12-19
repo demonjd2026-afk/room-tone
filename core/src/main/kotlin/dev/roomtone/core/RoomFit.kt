@@ -47,6 +47,7 @@ object RoomFit {
         )
         val patches = ArrayList<Patch>()
         val clear = ArrayList<Patch>()
+        val furnishings = ArrayList<Furnishing>()
         var ignored = 0
         for (plane in planes) {
             val material = when (plane.label) {
@@ -54,16 +55,32 @@ object RoomFit {
                 "BED" -> Material.BEDDING
                 "WINDOW" -> Material.GLASS
                 "DOOR" -> Material.DOOR
+                "CABINET", "TABLE" -> Material.WOOD_FURNITURE
+                "CHAIR" -> Material.UPHOLSTERY
                 else -> null
-            } ?: continue
-            val patch = onFace(bare, origin, plane, material)
-            if (patch == null) { ignored++; continue }
-            if (plane.label == "WINDOW" || plane.label == "DOOR") clear += patch
-            // Later patches sit on top of earlier ones; drop one that overlaps so absorption is not counted twice.
-            if (patches.none { it.overlaps(patch) }) patches += patch
+            }
+            if (material == null) { if (plane.label !in STRUCTURE) ignored++; continue }
+            val opening = plane.label == "WINDOW" || plane.label == "DOOR"
+            val fixed = opening || plane.label == "CURTAIN" || plane.label == "BED"
+            val patch = if (fixed) onFace(bare, origin, plane, material) else null
+            if (patch != null) {
+                if (opening) clear += patch
+                // Later patches sit on top of earlier ones; drop one that overlaps so absorption is not counted twice.
+                if (patches.none { it.overlaps(patch) }) patches += patch
+            } else if (!opening) {
+                // Not on a face of the box (furniture, a curtain in an alcove): it still soaks up sound.
+                furnishings += Furnishing(area(plane), material)
+            } else ignored++
         }
-        ignored += planes.count { it.label !in setOf("FLOOR", "CEILING", "WALL", "CURTAIN", "BED", "WINDOW", "DOOR") }
-        return Fitted(bare.with(patches), origin, clear, ignored)
+        return Fitted(bare.copy(patches = patches, furnishings = furnishings), origin, clear, ignored)
+    }
+
+    private val STRUCTURE = setOf("FLOOR", "CEILING", "WALL")
+
+    private fun area(p: Plane): Float = when (p.normal) {
+        Axis.X -> 4f * p.halfY * p.halfZ
+        Axis.Y -> 4f * p.halfX * p.halfZ
+        Axis.Z -> 4f * p.halfX * p.halfY
     }
 
     /** The rectangle a plane covers on the face of the box it lies against, or null when it lies against none. */

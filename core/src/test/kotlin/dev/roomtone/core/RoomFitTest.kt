@@ -34,13 +34,22 @@ class RoomFitTest {
         for (i in p.indices) for (j in 0 until i) assertTrue(!p[i].overlaps(p[j]))
     }
 
+    @Test fun `furniture and off-wall curtains count as absorption`() {
+        val r = fitted.room
+        assertTrue(r.furnishings.any { it.material == Material.WOOD_FURNITURE })
+        assertTrue(r.furnishings.any { it.material == Material.CURTAIN } || r.patches.count { it.material == Material.CURTAIN } == 2)
+        val unfurnished = r.copy(furnishings = emptyList())
+        assertTrue(Acoustics.eyring(r, 3) < Acoustics.eyring(unfurnished, 3))
+    }
+
     @Test fun `a design search runs on the fitted room and keeps the window and door clear`() {
         val r = fitted.room
         val brief = Brief(Point(r.length * 0.3f, 1.2f, r.width * 0.5f), Point(r.length * 0.6f, 1.2f, r.width * 0.5f),
             panels = 6, keepClear = fitted.keepClear + r.patches)
         val result = Designer.search(r, brief, seed = 7, population = 24, generations = 10)
         val best = result.plans.first()
-        println("REPORT bedroom %.2f x %.2f x %.2f m, ignored=%d".format(r.length, r.width, r.height, fitted.ignored))
+        println("REPORT bedroom %.2f x %.2f x %.2f m, ignored=%d, furnishings=%d".format(r.length, r.width, r.height, fitted.ignored, r.furnishings.size))
+        println("REPORT bedroom flutter %.2f -> %.2f, score first=%.2f last=%.2f".format(result.untreated.verdict.flutter, best.verdict.flutter, result.bestByGeneration.first(), result.bestByGeneration.last()))
         println("REPORT bedroom untreated rt=%.2f s clarity=%.1f dB".format(result.untreated.verdict.speechRt, result.untreated.verdict.speechClarity))
         println("REPORT bedroom best rt=%.2f s clarity=%.1f dB".format(best.verdict.speechRt, best.verdict.speechClarity))
         assertTrue(best.score > result.untreated.score)

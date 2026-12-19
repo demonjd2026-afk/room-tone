@@ -109,19 +109,41 @@ object Acoustics {
     }
 
     /**
-     * Flutter echo: two facing walls that are both hard where the listener's ear line meets them pass a clap
-     * back and forth. Reported for the worst pair, as the product of the two reflectances in the speech bands.
+     * Flutter echo: two facing surfaces that are both hard pass a clap back and forth between them.
+     *
+     * For each facing pair, the area around the listener is sampled on a grid: the band of wall at ear height
+     * within [FLUTTER_REACH] of the listener, or the floor and ceiling within that distance. Each sample scores
+     * the product of the two reflectances in the speech bands, so covering part of either surface lowers the
+     * figure in proportion. The worst pair is reported, 0 (none) to 1 (two mirrors).
      */
     fun flutter(room: Room, listener: Point): Float {
-        val pairs = listOf(
-            Triple(Face.WALL_X0, Face.WALL_X1, listener.z to listener.y),
-            Triple(Face.WALL_Z0, Face.WALL_Z1, listener.x to listener.y),
-            Triple(Face.FLOOR, Face.CEILING, listener.x to listener.z),
-        )
-        return pairs.maxOf { (a, b, at) ->
-            Bands.SPEECH.map { band ->
-                (1f - room.materialAt(a, at.first, at.second).absorption(band)) * (1f - room.materialAt(b, at.first, at.second).absorption(band))
-            }.average().toFloat()
+        fun pair(a: Face, b: Face, centreU: Float, centreV: Float, walls: Boolean): Float {
+            val (w, h) = room.faceSize(a)
+            var sum = 0f
+            var n = 0
+            var u = (centreU - FLUTTER_REACH).coerceAtLeast(0f) + FLUTTER_STEP / 2
+            while (u < (centreU + FLUTTER_REACH).coerceAtMost(w)) {
+                var v = if (walls) EAR_LOW else (centreV - FLUTTER_REACH).coerceAtLeast(0f) + FLUTTER_STEP / 2
+                val top = if (walls) EAR_HIGH.coerceAtMost(h) else (centreV + FLUTTER_REACH).coerceAtMost(h)
+                while (v < top) {
+                    val ma = room.materialAt(a, u, v)
+                    val mb = room.materialAt(b, u, v)
+                    for (band in Bands.SPEECH) { sum += (1f - ma.absorption(band)) * (1f - mb.absorption(band)); n++ }
+                    v += FLUTTER_STEP
+                }
+                u += FLUTTER_STEP
+            }
+            return if (n == 0) 0f else sum / n
         }
+        return maxOf(
+            pair(Face.WALL_X0, Face.WALL_X1, listener.z, listener.y, walls = true),
+            pair(Face.WALL_Z0, Face.WALL_Z1, listener.x, listener.y, walls = true),
+            pair(Face.FLOOR, Face.CEILING, listener.x, listener.z, walls = false),
+        )
     }
+
+    private const val FLUTTER_REACH = 1.5f
+    private const val FLUTTER_STEP = 0.15f
+    private const val EAR_LOW = 0.9f
+    private const val EAR_HIGH = 1.8f
 }
