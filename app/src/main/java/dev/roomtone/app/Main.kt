@@ -37,12 +37,13 @@ object Scan {
     val planes = mutableStateMapOf<String, String>()
     var status by mutableStateOf("Not started")
     var updates by mutableIntStateOf(0)
-    var verdict by mutableStateOf("")
     var headline by mutableStateOf("")
     var metrics by mutableStateOf<Metrics?>(null)
     var paths by mutableStateOf<List<PathRow>>(emptyList())
     var scene: RoomScene? = null
     var searching by mutableStateOf(false)
+    /** True while claps are sounding, so a second press does not pile another set on top. */
+    var playing by mutableStateOf(false)
     /** How many panels the user is willing to hang. */
     var panels by mutableStateOf(16)
     /** Surfaces the user has said to keep clear of panels. */
@@ -60,18 +61,7 @@ data class Metrics(val rt: Float, val clarity: Float, val flutter: Float)
 /** A layout the search settled on: the numbers after it, where the panels went, and how many layouts were tried. */
 data class Proposal(val after: Metrics, val placed: Map<dev.roomtone.core.Face, Int>, val panels: Int, val steps: List<dev.roomtone.core.Step>)
 
-/** Any value as short text: arrays and lists by size and first items, so an unknown type still prints usefully. */
-private fun brief(v: Any?): String = when (v) {
-    null -> "null"
-    is FloatArray -> "float[${v.size}] ${v.take(12)}"
-    is IntArray -> "int[${v.size}] ${v.take(12)}"
-    is ShortArray -> "short[${v.size}] ${v.take(12)}"
-    is Array<*> -> "array[${v.size}] ${v.take(4)}"
-    is Collection<*> -> "list[${v.size}] ${v.take(4)}"
-    else -> v.toString()
-}
-
-/** Feasibility spike: which planes, with which labels, does the system report for this room? Can the app play sound? */
+/** The app: a control panel that is always in view, and a stage over the real room where the scene is drawn. */
 fun mainApp(scope: SpatialAppScope) = with(scope) {
     DefaultWindowContainer {
         PicoTheme { Console() }
@@ -88,7 +78,6 @@ private fun RoomStage() {
     val planes = Scan.planes
     val scene = remember { RoomScene() }
     val head = remember { com.pico.spatial.tracking.hmd.HMDTrackingProvider() }
-    var described by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         Log.i(TAG, "head: start ${runCatching { head.start() }}")
@@ -106,20 +95,12 @@ private fun RoomStage() {
                 val hz = anchor.vertices.maxOf { kotlin.math.abs(it.z) }
                 val facing = if (hx <= hy && hx <= hz) dev.roomtone.core.Axis.X else if (hy <= hz) dev.roomtone.core.Axis.Y else dev.roomtone.core.Axis.Z
                 Scan.found += dev.roomtone.core.Plane(anchor.semantics.toString(), dev.roomtone.core.Point(p.x, p.y, p.z), facing, hx, hy, hz)
-                Log.i(TAG, "plane: $key :: $anchor")
-                Log.i(TAG, "geom: ${anchor.semantics} id=${anchor.anchorUUID} pos=${p.x},${p.y},${p.z} box=${brief(anchor.boundingBoxSize)} " +
-                    "orientation=${brief(anchor.planeOrientation)} vertices=${brief(anchor.vertices)} indices=${brief(anchor.indices)}")
-            }
-            if (!described) {
-                described = true
-                // What else does a plane carry (size, outline, id)? Listed once so the next step can use it.
-                Log.i(TAG, "PlaneAnchor members: " + anchor.javaClass.methods.map { it.name }.distinct().sorted().joinToString())
             }
             Scan.status = "Tracking: ${PlaneTrackingManager.state}"
         }
         runCatching { PlaneTrackingManager.start() }
             .onSuccess { Log.i(TAG, "plane tracking started") }
-            .onFailure { Scan.status = "Plane tracking failed: ${it.message}"; Log.w(TAG, "plane tracking failed", it) }
+            .onFailure { Scan.headline = "This headset would not start reading the room."; Log.w(TAG, "plane tracking failed", it) }
         onDispose {
             subscription.cancel()
             runCatching { PlaneTrackingManager.stop() }
@@ -130,9 +111,12 @@ private fun RoomStage() {
     // Once planes have stopped arriving for a moment, fit the room and draw it.
     LaunchedEffect(Unit) {
         var last = -1
+        var waited = 0
         while (true) {
             delay(1500)
             val n = Scan.found.size
+            // Nothing after fifteen seconds: say so, so the user is not left watching "Reading the room".
+            if (n == 0 && ++waited == 10) Scan.headline = "No walls or floor found yet. Look around the room slowly."
             if (n > 0 && n == last) {
                 // Where the wearer's head is and which way it faces, when the system will say; the scene is laid out around it.
                 val pose = runCatching { head.latestData?.hmdPose }.getOrNull()
@@ -144,18 +128,10 @@ private fun RoomStage() {
                     scene.viewer = RoomScene.Viewer(pose.position.x, pose.position.y, pose.position.z, fx, fz)
                 }
                 runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(Scan.found.toList())) }
-                    .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.verdict = "Could not fit the room: ${it.message}" }
+                    .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: a floor and a ceiling are needed." }
                 break
             }
             last = n
-        }
-    }
-
-    // Every two seconds, say where tracking stands, so a silent failure shows up in the log.
-    LaunchedEffect(Unit) {
-        repeat(15) {
-            delay(2000)
-            Log.i(TAG, "stage: state=${runCatching { PlaneTrackingManager.state }.getOrNull()} updates=${Scan.updates} planes=${planes.size}")
         }
     }
 

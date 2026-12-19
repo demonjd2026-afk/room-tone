@@ -26,3 +26,5 @@ demo-capture*.mp4
 # Diagnostics
 spike-log.txt
 spike-wide.txt
+run-log.txt
+_to_delete/

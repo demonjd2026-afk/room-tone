@@ -246,16 +246,25 @@ private fun Listen(label: String, treated: Boolean?) {
     val ui = rememberCoroutineScope()
     Button(
         modifier = Modifier.clip(RoundedCornerShape(28.dp)),
-        colors = ButtonDefaults.buttonColors(containerColor = if (treated == null) Look.accent else Look.raised, contentColor = if (treated == null) Look.sheet else Look.ink),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (Scan.playing) Look.card else if (treated == null) Look.accent else Look.raised,
+            contentColor = if (treated == null && !Scan.playing) Look.sheet else Look.ink),
         onClick = {
             val scene = Scan.scene ?: return@Button
+            if (Scan.playing) return@Button
             ui.launch {
                 val pcm = runCatching { withContext(Dispatchers.Default) { if (treated == null) scene.compare() else scene.clap(treated) } }
                     .onFailure { Log.w("RoomTone", "tone: could not render", it) }.getOrNull()
-                if (pcm != null) { Log.i("RoomTone", "tone: clap, treated=$treated"); Tone.play(pcm) }
+                if (pcm != null && !Scan.playing) {
+                    Log.i("RoomTone", "tone: clap, treated=$treated")
+                    Scan.playing = true
+                    Tone.play(pcm)
+                    delay(Tone.millis(pcm))
+                    Scan.playing = false
+                }
             }
         },
-    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = if (treated == null) Look.sheet else Look.ink) }
+    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = if (Scan.playing) Look.soft else if (treated == null) Look.sheet else Look.ink) }
 }
 
 /** Searches for the best layout with the chosen number of panels and shows it in the room. */

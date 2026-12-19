@@ -1,0 +1,43 @@
+# Testing Room Tone
+
+Room Tone runs on the PICO Emulator 6.3.0 (PICO OS 6). It has not been run on a headset.
+
+## Install
+
+With the emulator running and its bedroom scene visible:
+
+```
+adb install room-tone-0.1.0.apk
+adb shell am start -n dev.roomtone.app/.LaunchActivity
+```
+
+Or from source, on a Mac with Android Studio's SDK installed: `tools/run.sh`.
+
+In the emulator's toolbar, select the eye-and-hand tool (the first icon). With the look-around tool selected, clicks turn the camera and buttons do not respond.
+
+## What to try
+
+| Step | What to do | What you should see |
+|---|---|---|
+| 1 | Press **Read this room**, then **Allow** on the system prompt | The room's outline in cyan, a yellow speaker to the right with coloured sound paths, and three readings. In the emulator's bedroom: 7.0 m by 5.5 m, echo time about 0.77 s |
+| 2 | Press **Hear this room** | Four claps as the room returns them, in stereo, louder in the right ear |
+| 3 | Press **Design a treatment** | "Designing a layout for 16 panels…", then cyan panels on the walls and ceiling, each reading shown before and after, and four lines recording what the Proposer, Simulator and Critic did |
+| 4 | Press **Compare by ear** | The claps for the room now, a pause, then with the panels. The second set rings for less time |
+| 5 | Press **24** under Panels | A new design with 24 panels; the readings improve further |
+| 6 | Point at a panel in the room and tap it | A red crossed frame at that spot, the panel moved elsewhere, and "You refused 1 spot" on the control panel, with **Undo** |
+| 7 | Press a surface chip, for example **Ceiling** | The chip reads "Ceiling off", no panels remain on the ceiling, and flutter gets worse |
+| 8 | Press and hold the yellow speaker, drag it sideways, release | The speaker follows the pointer; on release the paths, the readings and the design are worked out again |
+
+## Without the emulator
+
+The acoustics, the learned model and the three agents are plain Kotlin and run on any desktop:
+
+```
+./gradlew -PcoreOnly :core:test        # 34 tests
+./gradlew -PcoreOnly :core:harness     # three agents against the plain physics search on 21 unseen rooms
+./gradlew -PcoreOnly :core:ranking     # the learned model's ordering of layouts against the simulator
+```
+
+## Known limits
+
+See the README. The main ones: the room is fitted as one box, wall materials are assumed, and the numbers have not been checked against a measured room.

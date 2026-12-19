@@ -10,7 +10,11 @@ import kotlin.math.max
 data class Arrival(val via: Face?, val distance: Float, val delaySeconds: Float, val energy: FloatArray)
 
 /** One copy of the sound reaching the listener: how long after the direct sound, how strong per band, after how many bounces. */
-class Tap(val delaySeconds: Float, val energy: FloatArray, val bounces: Int)
+class Tap(
+    val delaySeconds: Float, val energy: FloatArray, val bounces: Int,
+    /** The direction this copy arrives from, as a unit vector pointing away from the listener, in the room's axes. */
+    val fromX: Float = 0f, val fromY: Float = 0f, val fromZ: Float = 0f,
+)
 
 /**
  * What the room returns for one short sound: every reflection traced within [window] seconds of the direct
@@ -128,7 +132,8 @@ object Acoustics {
                     for (band in 0 until Bands.COUNT) energy[band] *= 1f - material.absorption(band)
                 }
             }
-            taps += Tap((d - direct) / SPEED_OF_SOUND, energy, kotlin.math.abs(i) + kotlin.math.abs(j) + kotlin.math.abs(k))
+            // Sound from an image arrives along the line to that image, wherever its last bounce was.
+            taps += Tap((d - direct) / SPEED_OF_SOUND, energy, kotlin.math.abs(i) + kotlin.math.abs(j) + kotlin.math.abs(k), -dx / d, -dy / d, -dz / d)
         }
         taps.sortBy { it.delaySeconds }
         val rt = FloatArray(Bands.COUNT) { arau(room, it) }

@@ -1,5 +1,11 @@
 # Room Tone
 
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/PICO%20OS-6-4d7fff)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF)
+![Spatial SDK](https://img.shields.io/badge/PICO%20Spatial%20SDK-6.3.4-0B1020)
+![Tests](https://img.shields.io/badge/core%20tests-34%20passing-3fb950)
+
 Hear your room, then fix it. A PICO OS 6 spatial app where a design agent searches acoustic panel layouts for your real room with a learned model, verifies them with physics, and lets you hear the difference.
 
 **Status: working prototype.** It runs on the PICO Emulator 6.3.0. It has not been run on a headset or checked against a measured room.
@@ -8,14 +14,18 @@ Hear your room, then fix it. A PICO OS 6 spatial app where a design agent search
 |---|---|
 | `core`: room acoustics, room fitting, learned clarity model, three-agent design. Plain Kotlin | 34 tests pass on a desktop JVM |
 | `app`: reads the room, shows the sound paths, designs a layout, draws it on the walls, plays before and after | Runs on the PICO Emulator 6.3.0 |
-| Demo video, release build, testing instructions | Not done |
+| Demo video, packaged build | Not done |
 
 ## What it does
 
 1. **Reads the room.** Planes the headset reports (57 in the emulator's bedroom, with labels such as wall, window, bed, curtain) are fitted to a box. The largest walls set the footprint, because the floor plane can run on under a wall into the next space. Windows and doors become areas to keep clear, as does wall hidden behind furniture; curtains, beds and furniture count as absorption. Where the floor carries on past a wall line and no wall was seen, the gap is treated as an opening.
 2. **Says how it sounds where you stand.** The listener is the wearer, from the headset's own position. Echo time, speech clarity and flutter are shown, with the earliest sound paths from a speaker drawn in the room. Take hold of the speaker and carry it; the readings follow.
 3. **Designs a treatment.** Three agents place 8, 16 or 24 absorbing panels, only on stretches of wall and ceiling the headset actually saw. Tap a surface on the panel, or a single panel in the room, to keep it clear, and they design again around it.
-4. **Lets you hear it.** Four claps as the room returns them now, then with the panels.
+4. **Lets you hear it.** Four claps as the room returns them now, then with the panels, in stereo: each traced reflection arrives from its own side.
+
+## How it fits together
+
+![Architecture](docs/architecture.png)
 
 ## The acoustic model
 
@@ -61,7 +71,7 @@ The emulator's bedroom is fitted as 7.05 m by 5.49 m, 3.29 m high. For a listene
 - The model is an engineering approximation checked against textbook cases, not against measured rooms.
 - The headset reports shape and label, not material. Walls are assumed to be plaster and the floor wood; furniture absorption uses typical figures. Predicted values are a guide.
 - Rooms are fitted as one box. An L-shaped room loses its smaller arm, and sloped ceilings are ignored. An opening into another space is assumed to return half the sound that reaches it; the space beyond is not modelled.
-- The sound is one frequency band and one ear: it conveys how long and how strong the room's answer is, not its tone or direction.
+- The sound covers five octave bands (250 Hz to 4 kHz) and places reflections left or right by arrival time and level. It is not a measured head, so nothing sounds above or behind, and flutter echo is not rendered.
 - The learned model was trained on random box rooms. A room unlike those will widen its error; the simulator's check is what guards against that.
 
 ## Run
@@ -75,10 +85,10 @@ Core tests, no Android SDK needed:
 On the emulator: start the PICO Emulator, then
 
 ```
-tools/spike.sh
+tools/run.sh
 ```
 
-Press "Read this room", allow the spatial data prompt, then "Design a treatment".
+Step-by-step checks for a tester are in [docs/TESTING.md](docs/TESTING.md).
 
 ## License
 

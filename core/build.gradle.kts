@@ -32,3 +32,10 @@ tasks.register<JavaExec>("harness") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("dev.roomtone.tools.Harness")
 }
+
+// Measures the claps the app plays, calling the app's own renderer. Needs :app:compileDebugKotlin first.
+tasks.register<JavaExec>("audioCheck") {
+    classpath = sourceSets["test"].runtimeClasspath + files("../app/build/tmp/kotlin-classes/debug")
+    mainClass.set("dev.roomtone.tools.AudioCheck")
+    args = listOf(layout.buildDirectory.dir("audio").get().asFile.path)
+}

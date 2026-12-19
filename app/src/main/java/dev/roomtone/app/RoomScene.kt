@@ -225,7 +225,11 @@ class RoomScene {
     fun clap(treated: Boolean): ShortArray? {
         val f = fitted ?: return null
         val room = if (treated) f.room.with(f.room.patches + layout) else f.room
-        return Tone.render(room, speaker(f), listener(f))
+        var fx = viewer?.forwardX ?: 0f; var fz = viewer?.forwardZ ?: -1f
+        val n = sqrt(fx * fx + fz * fz)
+        if (n < 1e-3f) { fx = 0f; fz = -1f } else { fx /= n; fz /= n }
+        return Tone.render(room, speaker(f), listener(f), -fz, fx) // the wearer's right, with -z ahead
+
     }
 
     /** The room as it is, a pause, then the room with the shown layout. Off the main thread. */
