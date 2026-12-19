@@ -1,0 +1,49 @@
+package dev.roomtone.core
+
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The fit is checked against the planes the PICO Emulator actually reported for its bedroom. */
+class RoomFitTest {
+    private val fitted = RoomFit.fit(EmulatorBedroom.planes)
+
+    @Test fun `the capture has the planes the spike counted`() {
+        assertEquals(57, EmulatorBedroom.planes.size)
+        assertEquals(19, EmulatorBedroom.planes.count { it.label == "WALL" })
+    }
+
+    @Test fun `the room takes its footprint from the floor and its height from the main ceiling`() {
+        val r = fitted.room
+        assertTrue(abs(r.length - 9.84f) < 0.02f, "length ${r.length}")
+        assertTrue(abs(r.width - 5.81f) < 0.02f, "width ${r.width}")
+        assertTrue(abs(r.height - 3.29f) < 0.02f, "height ${r.height}")
+    }
+
+    @Test fun `the window and the door become keep-clear areas on walls`() {
+        assertEquals(2, fitted.keepClear.size)
+        assertTrue(fitted.keepClear.any { it.material == Material.GLASS && it.face == Face.WALL_Z1 })
+        assertTrue(fitted.keepClear.any { it.material == Material.DOOR && it.face == Face.WALL_X1 })
+    }
+
+    @Test fun `curtains and the bed add absorption, and no two patches overlap`() {
+        val p = fitted.room.patches
+        assertTrue(p.any { it.material == Material.CURTAIN })
+        assertTrue(p.any { it.material == Material.BEDDING && it.face == Face.FLOOR })
+        for (i in p.indices) for (j in 0 until i) assertTrue(!p[i].overlaps(p[j]))
+    }
+
+    @Test fun `a design search runs on the fitted room and keeps the window and door clear`() {
+        val r = fitted.room
+        val brief = Brief(Point(r.length * 0.3f, 1.2f, r.width * 0.5f), Point(r.length * 0.6f, 1.2f, r.width * 0.5f),
+            panels = 6, keepClear = fitted.keepClear + r.patches)
+        val result = Designer.search(r, brief, seed = 7, population = 24, generations = 10)
+        val best = result.plans.first()
+        println("REPORT bedroom %.2f x %.2f x %.2f m, ignored=%d".format(r.length, r.width, r.height, fitted.ignored))
+        println("REPORT bedroom untreated rt=%.2f s clarity=%.1f dB".format(result.untreated.verdict.speechRt, result.untreated.verdict.speechClarity))
+        println("REPORT bedroom best rt=%.2f s clarity=%.1f dB".format(best.verdict.speechRt, best.verdict.speechClarity))
+        assertTrue(best.score > result.untreated.score)
+        assertTrue(best.patches.none { p -> brief.keepClear.any { it.overlaps(p) } })
+    }
+}

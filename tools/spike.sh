@@ -10,14 +10,19 @@ if ! "$ADB" devices | grep -q "emulator-.*device$"; then
 fi
 
 ./gradlew -q :app:installDebug
-# Grant the spatial-data permission up front, in case the emulator never shows its prompt.
-"$ADB" shell pm grant dev.roomtone.app com.picovr.permission.SPATIAL_DATA 2>&1 | sed 's/^/  pm grant: /' || true
+# By default the permission is taken away first, so the app's own request can be seen working.
+# Run with --grant to grant it directly instead.
+if [ "$1" = "--grant" ]; then
+  "$ADB" shell pm grant dev.roomtone.app com.picovr.permission.SPATIAL_DATA || true
+else
+  "$ADB" shell pm revoke dev.roomtone.app com.picovr.permission.SPATIAL_DATA 2>/dev/null || true
+fi
 "$ADB" logcat -c
 "$ADB" shell am start -n dev.roomtone.app/.LaunchActivity > /dev/null
 
 echo
 echo "The app is open in the emulator."
-echo "Click  1. Read the room  now. Allow the permission prompt if one appears."
+echo "If a permission prompt appears, allow it. Then click  1. Read the room."
 for i in 40 30 20 10; do echo "  saving the log in $i seconds"; sleep 10; done
 
 "$ADB" logcat -d -s RoomTone AndroidRuntime > spike-log.txt

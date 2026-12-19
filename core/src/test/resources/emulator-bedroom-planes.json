@@ -1,0 +1,743 @@
+[
+{
+"label": "CABINET",
+"x": 2.462,
+"y": 1.495,
+"z": -4.546,
+"normal": "y",
+"half": [
+0.755,
+0.0,
+0.213
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": 2.462,
+"y": 2.587,
+"z": -4.598,
+"normal": "y",
+"half": [
+0.755,
+0.0,
+0.172
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": -0.935,
+"y": 3.453,
+"z": 0.742,
+"normal": "z",
+"half": [
+1.66,
+0.248,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CABINET",
+"x": -3.253,
+"y": 0.899,
+"z": -4.569,
+"normal": "y",
+"half": [
+0.507,
+0.0,
+0.267
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CEILING",
+"x": 0.067,
+"y": 3.631,
+"z": -4.059,
+"normal": "z",
+"half": [
+3.232,
+0.115,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": 6.058,
+"y": 2.076,
+"z": 0.362,
+"normal": "x",
+"half": [
+0.0,
+1.687,
+0.847
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CEILING",
+"x": -3.631,
+"y": 3.5,
+"z": -1.644,
+"normal": "y",
+"half": [
+0.115,
+0.0,
+2.404
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "UNKNOWN",
+"x": -1.605,
+"y": 1.6,
+"z": -3.93,
+"normal": "y",
+"half": [
+0.219,
+0.0,
+0.187
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": -2.59,
+"y": 1.533,
+"z": 0.983,
+"normal": "x",
+"half": [
+0.0,
+1.15,
+0.237
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CHAIR",
+"x": -4.312,
+"y": 0.922,
+"z": -1.107,
+"normal": "y",
+"half": [
+0.554,
+0.0,
+1.197
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": 3.042,
+"y": 0.928,
+"z": -3.944,
+"normal": "y",
+"half": [
+0.216,
+0.0,
+0.384
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": -0.941,
+"y": 2.187,
+"z": 1.214,
+"normal": "z",
+"half": [
+1.658,
+1.034,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CEILING",
+"x": -3.246,
+"y": 3.271,
+"z": -4.428,
+"normal": "y",
+"half": [
+0.499,
+0.0,
+0.143
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "BED",
+"x": -0.379,
+"y": 0.582,
+"z": -2.967,
+"normal": "y",
+"half": [
+1.397,
+0.0,
+1.328
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": -2.749,
+"y": 2.083,
+"z": -4.439,
+"normal": "x",
+"half": [
+0.0,
+1.189,
+0.124
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CABINET",
+"x": -3.139,
+"y": 0.645,
+"z": -4.3,
+"normal": "z",
+"half": [
+0.393,
+0.246,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": 2.488,
+"y": 3.203,
+"z": -4.271,
+"normal": "z",
+"half": [
+0.774,
+0.285,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "UNKNOWN",
+"x": 2.776,
+"y": 1.806,
+"z": -2.783,
+"normal": "y",
+"half": [
+0.417,
+0.0,
+0.452
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": 1.258,
+"y": 2.046,
+"z": 0.742,
+"normal": "z",
+"half": [
+0.533,
+1.655,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": -0.507,
+"y": 1.929,
+"z": -4.279,
+"normal": "z",
+"half": [
+2.221,
+1.543,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "UNKNOWN",
+"x": 2.012,
+"y": 1.927,
+"z": 0.806,
+"normal": "y",
+"half": [
+0.434,
+0.0,
+0.431
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": 2.166,
+"y": 0.655,
+"z": -4.323,
+"normal": "z",
+"half": [
+0.459,
+0.265,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "DOOR",
+"x": 6.019,
+"y": 1.491,
+"z": 0.367,
+"normal": "x",
+"half": [
+0.0,
+1.102,
+0.517
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WINDOW",
+"x": 3.471,
+"y": 2.155,
+"z": 1.154,
+"normal": "z",
+"half": [
+0.564,
+0.785,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": -3.168,
+"y": 2.046,
+"z": 0.742,
+"normal": "z",
+"half": [
+0.573,
+1.655,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CEILING",
+"x": -0.208,
+"y": 3.5,
+"z": -4.18,
+"normal": "y",
+"half": [
+3.507,
+0.0,
+0.115
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "WALL",
+"x": -0.944,
+"y": 3.191,
+"z": 0.983,
+"normal": "y",
+"half": [
+1.15,
+0.0,
+0.237
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "CABINET",
+"x": 2.808,
+"y": 0.655,
+"z": -3.825,
+"normal": "x",
+"half": [
+0.0,
+0.265,
+0.274
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CABINET",
+"x": -3.756,
+"y": 0.644,
+"z": -1.974,
+"normal": "x",
+"half": [
+0.0,
+0.248,
+2.064
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "BED",
+"x": -0.129,
+"y": 0.866,
+"z": -2.814,
+"normal": "y",
+"half": [
+1.017,
+0.0,
+0.78
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": 3.262,
+"y": 2.076,
+"z": -2.395,
+"normal": "x",
+"half": [
+0.0,
+1.687,
+1.91
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "UNKNOWN",
+"x": 2.735,
+"y": 1.309,
+"z": -3.381,
+"normal": "y",
+"half": [
+0.262,
+0.0,
+0.237
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": -0.949,
+"y": 1.263,
+"z": 1.022,
+"normal": "y",
+"half": [
+1.65,
+0.0,
+0.194
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": -0.949,
+"y": 0.825,
+"z": 0.817,
+"normal": "z",
+"half": [
+1.65,
+0.438,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "TABLE",
+"x": -4.247,
+"y": 1.104,
+"z": -3.365,
+"normal": "y",
+"half": [
+0.441,
+0.0,
+0.431
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CABINET",
+"x": -4.314,
+"y": 0.893,
+"z": -3.59,
+"normal": "y",
+"half": [
+0.552,
+0.0,
+1.279
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": 3.218,
+"y": 1.756,
+"z": -4.54,
+"normal": "x",
+"half": [
+0.0,
+0.827,
+0.226
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "TABLE",
+"x": -3.323,
+"y": 0.754,
+"z": -0.696,
+"normal": "y",
+"half": [
+0.17,
+0.0,
+0.171
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": 4.66,
+"y": 2.076,
+"z": -0.484,
+"normal": "z",
+"half": [
+1.398,
+1.687,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": 2.472,
+"y": 2.128,
+"z": -4.761,
+"normal": "z",
+"half": [
+0.781,
+1.234,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": -4.194,
+"y": 1.842,
+"z": 0.112,
+"normal": "z",
+"half": [
+0.454,
+1.451,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CEILING",
+"x": -4.213,
+"y": 3.271,
+"z": -2.229,
+"normal": "y",
+"half": [
+0.46,
+0.0,
+2.342
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "CEILING",
+"x": 1.252,
+"y": 3.693,
+"z": -1.665,
+"normal": "y",
+"half": [
+4.802,
+0.0,
+2.906
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "CABINET",
+"x": 2.462,
+"y": 0.928,
+"z": -4.546,
+"normal": "y",
+"half": [
+0.755,
+0.0,
+0.213
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CURTAIN",
+"x": -3.698,
+"y": 2.09,
+"z": -4.563,
+"normal": "z",
+"half": [
+0.95,
+1.192,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CABINET",
+"x": 3.042,
+"y": 0.647,
+"z": -3.557,
+"normal": "z",
+"half": [
+0.216,
+0.274,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CURTAIN",
+"x": -4.648,
+"y": 2.085,
+"z": -2.225,
+"normal": "x",
+"half": [
+0.0,
+1.197,
+2.338
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": -3.74,
+"y": 1.957,
+"z": 0.427,
+"normal": "x",
+"half": [
+0.0,
+1.566,
+0.315
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "WALL",
+"x": 0.702,
+"y": 1.533,
+"z": 0.984,
+"normal": "x",
+"half": [
+0.0,
+1.15,
+0.237
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CHAIR",
+"x": -3.119,
+"y": 1.228,
+"z": 0.083,
+"normal": "y",
+"half": [
+0.678,
+0.0,
+0.66
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "CEILING",
+"x": -3.521,
+"y": 3.604,
+"z": -1.431,
+"normal": "x",
+"half": [
+0.0,
+0.095,
+2.179
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "FLOOR",
+"x": 1.133,
+"y": 0.401,
+"z": -1.665,
+"normal": "y",
+"half": [
+4.92,
+0.0,
+2.906
+],
+"orientation": "HORIZONTAL_UPWARD"
+},
+{
+"label": "WALL",
+"x": 1.704,
+"y": 1.758,
+"z": -4.548,
+"normal": "x",
+"half": [
+0.0,
+0.825,
+0.214
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CABINET",
+"x": 2.462,
+"y": 2.058,
+"z": -4.592,
+"normal": "y",
+"half": [
+0.755,
+0.0,
+0.166
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+},
+{
+"label": "WALL",
+"x": 3.925,
+"y": 2.076,
+"z": 1.209,
+"normal": "z",
+"half": [
+2.134,
+1.687,
+0.0
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "CEILING",
+"x": -3.744,
+"y": 3.389,
+"z": -1.871,
+"normal": "x",
+"half": [
+0.0,
+0.117,
+1.984
+],
+"orientation": "VERTICAL"
+},
+{
+"label": "TABLE",
+"x": -4.137,
+"y": 1.048,
+"z": -4.219,
+"normal": "y",
+"half": [
+0.266,
+0.0,
+0.267
+],
+"orientation": "HORIZONTAL_DOWNWARD"
+}
+]
