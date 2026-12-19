@@ -26,6 +26,9 @@ object Scan {
     val planes = mutableStateMapOf<String, String>()
     var status by mutableStateOf("Not started")
     var updates by mutableIntStateOf(0)
+    var verdict by mutableStateOf("")
+    /** The reported planes in the form the acoustics core reads. */
+    val found = ArrayList<dev.roomtone.core.Plane>()
 }
 
 /** Any value as short text: arrays and lists by size and first items, so an unknown type still prints usefully. */
@@ -68,6 +71,7 @@ private fun Launcher() {
         }) { Text("1. Read the room") }
         Text(note)
         Text("Scan: ${Scan.status}   updates ${Scan.updates}   planes ${Scan.planes.size}")
+        Text(Scan.verdict)
         Scan.planes.values.groupingBy { it }.eachCount().toSortedMap().forEach { (label, count) -> Text("$label: $count") }
         Button(onClick = { Tone.clap() }) { Text("2. Play a clap") }
     }
@@ -78,6 +82,7 @@ private fun RoomStage() {
     val nav = LocalSpatialNavigator.current
     val ui = rememberCoroutineScope()
     val planes = Scan.planes
+    val scene = remember { RoomScene() }
     var described by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
@@ -89,6 +94,12 @@ private fun RoomStage() {
             val p = anchor.transform.position
             val key = "${anchor.semantics} @ ${"%.1f".format(p.x)}, ${"%.1f".format(p.y)}, ${"%.1f".format(p.z)}"
             if (planes.put(key, anchor.semantics.toString()) == null) {
+                // Each plane is a rectangle given as four corners around its centre; the axis with no extent is the one it faces.
+                val hx = anchor.vertices.maxOf { kotlin.math.abs(it.x) }
+                val hy = anchor.vertices.maxOf { kotlin.math.abs(it.y) }
+                val hz = anchor.vertices.maxOf { kotlin.math.abs(it.z) }
+                val facing = if (hx <= hy && hx <= hz) dev.roomtone.core.Axis.X else if (hy <= hz) dev.roomtone.core.Axis.Y else dev.roomtone.core.Axis.Z
+                Scan.found += dev.roomtone.core.Plane(anchor.semantics.toString(), dev.roomtone.core.Point(p.x, p.y, p.z), facing, hx, hy, hz)
                 Log.i(TAG, "plane: $key :: $anchor")
                 Log.i(TAG, "geom: ${anchor.semantics} id=${anchor.anchorUUID} pos=${p.x},${p.y},${p.z} box=${brief(anchor.boundingBoxSize)} " +
                     "orientation=${brief(anchor.planeOrientation)} vertices=${brief(anchor.vertices)} indices=${brief(anchor.indices)}")
@@ -106,6 +117,21 @@ private fun RoomStage() {
         onDispose {
             subscription.cancel()
             runCatching { PlaneTrackingManager.stop() }
+        }
+    }
+
+    // Once planes have stopped arriving for a moment, fit the room and draw it.
+    LaunchedEffect(Unit) {
+        var last = -1
+        while (true) {
+            delay(1500)
+            val n = Scan.found.size
+            if (n > 0 && n == last) {
+                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(Scan.found.toList())) }
+                    .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.verdict = "Could not fit the room: ${it.message}" }
+                break
+            }
+            last = n
         }
     }
 
@@ -135,6 +161,7 @@ private fun RoomStage() {
             }
         },
         initial = { content, attachments ->
+            content.addEntity(scene.root)
             attachments.entity("hud")?.let { panel ->
                 content.addEntity(panel)
                 // To the right of the launcher window and nearer, so the window cannot hide it.
