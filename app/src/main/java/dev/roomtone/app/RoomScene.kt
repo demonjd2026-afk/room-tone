@@ -85,7 +85,7 @@ class RoomScene {
                 10f * kotlin.math.log10(p.energy[k1] / direct))
         }
         Scan.scene = this
-        Scan.headline = "Room read: %.1f m by %.1f m, %.1f m high. %d surfaces found.".format(r.length, r.width, r.height, Scan.found.size)
+        Scan.headline = "%.1f m by %.1f m, %.1f m high".format(r.length, r.width, r.height)
     }
 
     /**

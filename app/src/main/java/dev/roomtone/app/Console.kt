@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 object Look {
     val sheet = Color(0xFF0B0F1A)
     val card = Color(0xFF151B2B)
+    val raised = Color(0xFF2A3550)
     val ink = Color(0xFFF2F5FA)
     val soft = Color(0xFF8E9BB5)
     val accent = Color(0xFF3CE6FF)
@@ -56,8 +57,8 @@ fun Console() {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(Look.accent))
             Text("Room Tone", fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.ink)
+            Text(Scan.headline, modifier = Modifier.padding(start = 12.dp), fontSize = 17.sp, color = Look.soft)
         }
-        Text(Scan.headline, fontSize = 17.sp, color = Look.soft)
 
         if (Scan.metrics == null) {
             Button(
@@ -80,117 +81,140 @@ fun Console() {
                 },
             ) { Text("Read this room", fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.sheet) }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { Reading(Scan.metrics!!) }
-                Column(Modifier.width(560.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { Treatment(Scan.metrics!!) }
-            }
+            Results(Scan.metrics!!)
         }
     }
 }
 
-/** Left column: how the room sounds now, and the paths behind the numbers. */
+/** Everything shown once the room is read: a plain verdict, the three measures, what to do next, and the detail. */
 @Composable
-private fun Reading(m: Metrics) {
-    Heading("This room now", "Hear a clap", treated = false)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tile("Reverberation", "%.2f s".format(m.rt), rtColour(m.rt), "0.4 to 0.6 s suits speech")
-        Tile("Speech clarity", "%+.1f dB".format(m.clarity), clarityColour(m.clarity), "above +2 dB is clear")
-        Tile("Flutter echo", "%.0f%%".format(m.flutter * 100f), flutterColour(m.flutter), "hard facing surfaces")
-    }
-    Text("Sound paths from the speaker to the listener", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (p in Scan.paths) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(p.colour))
-            Text(p.name, modifier = Modifier.width(150.dp), fontSize = 16.sp, color = Look.ink)
-            Text(if (p.delayMs < 0.05f) "arrives first" else "+%.1f ms".format(p.delayMs), modifier = Modifier.width(120.dp), fontSize = 16.sp, color = Look.soft)
-            Text("%+.1f dB".format(p.levelDb), fontSize = 16.sp, color = Look.soft)
-        }
-    }
-}
-
-/** Right column: ask for a panel layout, then see what it changes and where the panels went. */
-@Composable
-private fun Treatment(before: Metrics) {
-    val ui = rememberCoroutineScope()
+private fun Results(now: Metrics) {
     val p = Scan.proposal
-    Text("Proposed treatment", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
-    if (p == null) {
-        Text(
-            if (Scan.searching) "Trying panel layouts against the acoustic model."
-            else "Search for where ${RoomScene.PANELS} absorbing panels, 0.6 m by 1.2 m each, do the most for speech in this room. Windows and doors stay clear.",
-            fontSize = 16.sp, color = Look.ink,
-        )
-        if (!Scan.searching) Button(
-            modifier = Modifier.clip(RoundedCornerShape(28.dp)),
-            colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
-            onClick = {
-                val scene = Scan.scene ?: return@Button
-                Scan.searching = true
-                ui.launch {
-                    val found = runCatching { withContext(Dispatchers.Default) { scene.design() } }
-                        .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
-                    val best = found?.plans?.firstOrNull()
-                    if (found != null && best != null) {
-                        scene.show(best.patches)
-                        val v = best.verdict
-                        Scan.proposal = Proposal(
-                            Metrics(v.speechRt, v.speechClarity, v.flutter),
-                            best.patches.groupingBy { RoomScene.NAMES[it.face] ?: "Surface" }.eachCount().toList().sortedByDescending { it.second },
-                            found.evaluations, best.patches.size)
-                        Log.i("RoomTone", "plan: after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(v.speechRt, v.speechClarity, v.flutter, found.evaluations))
-                    } else Scan.headline = "The search did not finish. See the log."
-                    Scan.searching = false
+    val shown = p?.after ?: now
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(if (p == null) verdict(now.rt) else "With ${p.panels} panels: " + verdict(p.after.rt).replaceFirstChar { it.lowercase() },
+            fontSize = 24.sp, fontWeight = FontWeight(700), color = rtColour(shown.rt))
+        Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare the two sounds below.",
+            fontSize = 16.sp, color = Look.soft)
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Measure("Echo time", "How long a sound hangs in the room. Under 0.6 s suits speech.",
+            "%.2f s".format(now.rt), rtColour(now.rt), p?.let { "%.2f s".format(it.after.rt) }, p?.let { rtColour(it.after.rt) })
+        Measure("Speech clarity", "Higher is clearer. Above +2 dB is easy to follow.",
+            "%+.1f dB".format(now.clarity), clarityColour(now.clarity), p?.let { "%+.1f dB".format(it.after.clarity) }, p?.let { clarityColour(it.after.clarity) })
+        Measure("Flutter", "Ringing between bare facing walls. Lower is better.",
+            "%.0f%%".format(now.flutter * 100f), flutterColour(now.flutter), p?.let { "%.0f%%".format(it.after.flutter * 100f) }, p?.let { flutterColour(it.after.flutter) })
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Listen("Hear it now", treated = false)
+        if (p != null) Listen("Hear it with panels", treated = true)
+        if (p == null) Design()
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("How sound reaches you", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+            // Seven paths in two columns: the direct sound and each surface it bounces off, with how late that copy arrives.
+            val half = (Scan.paths.size + 1) / 2
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                for (part in listOf(Scan.paths.take(half), Scan.paths.drop(half))) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (path in part) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(path.colour))
+                        Text(path.name, modifier = Modifier.width(110.dp), fontSize = 16.sp, color = Look.ink)
+                        Text(if (path.delayMs < 0.05f) "first" else "+%.0f ms".format(path.delayMs), modifier = Modifier.width(90.dp), fontSize = 16.sp, color = Look.soft)
+                    }
                 }
-            },
-        ) { Text("Design a treatment", fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.sheet) }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Reverberation", "%.2f s".format(p.after.rt), rtColour(p.after.rt), "was %.2f s".format(before.rt))
-            Tile("Speech clarity", "%+.1f dB".format(p.after.clarity), clarityColour(p.after.clarity), "was %+.1f dB".format(before.clarity))
-            Tile("Flutter echo", "%.0f%%".format(p.after.flutter * 100f), flutterColour(p.after.flutter), "was %.0f%%".format(before.flutter * 100f))
-        }
-        Heading("${p.panels} panels, shown in the room", "Hear it treated", treated = true)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((name, count) in p.placed) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Look.accent))
-                Text(name, modifier = Modifier.width(150.dp), fontSize = 16.sp, color = Look.ink)
-                Text(if (count == 1) "1 panel" else "$count panels", fontSize = 16.sp, color = Look.soft)
             }
         }
-        Text("%d layouts tried. Numbers come from the acoustic model with assumed wall materials, so treat them as a guide.".format(p.tried), fontSize = 13.sp, color = Look.soft)
+        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (p == null) {
+                Text("Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                Text(
+                    if (Scan.searching) "Trying panel layouts against the acoustic model."
+                    else "Find where ${RoomScene.PANELS} absorbing panels (0.6 m by 1.2 m) help speech most. Windows and doors stay clear.",
+                    fontSize = 16.sp, color = Look.ink,
+                )
+            } else {
+                Text("Where the panels go", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                Text(p.placed.joinToString("     ") { (name, count) -> "$name  $count" }, fontSize = 16.sp, color = Look.ink)
+                Text("Best of %d layouts tried. Wall materials are assumed, so treat the numbers as a guide.".format(p.tried), fontSize = 14.sp, color = Look.soft)
+            }
+        }
     }
+}
+
+private fun verdict(rt: Float) = when {
+    rt <= 0.6f -> "This room is well controlled for speech."
+    rt <= 1.0f -> "This room is a little echoey for speech."
+    else -> "This room is echoey: speech will sound washed out."
+}
+
+/** One measure as a card: what it is in plain words, the value now, and the value with panels once there is a plan. */
+@Composable
+private fun Measure(label: String, meaning: String, now: String, nowColour: Color, after: String?, afterColour: Color?) {
+    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(Look.card).padding(horizontal = 18.dp, vertical = 14.dp).width(324.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, fontSize = 17.sp, fontWeight = FontWeight(600), color = Look.ink)
+        if (after == null || afterColour == null) {
+            Text(now, fontSize = 40.sp, fontWeight = FontWeight(700), color = nowColour)
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(now, fontSize = 24.sp, fontWeight = FontWeight(600), color = Look.soft)
+            Text("to", fontSize = 16.sp, color = Look.soft)
+            Text(after, fontSize = 40.sp, fontWeight = FontWeight(700), color = afterColour)
+        }
+        Text(meaning, fontSize = 14.sp, color = Look.soft)
+    }
+}
+
+/** Plays the clap as the room returns it, now or with the panels. */
+@Composable
+private fun Listen(label: String, treated: Boolean) {
+    val ui = rememberCoroutineScope()
+    Button(
+        modifier = Modifier.clip(RoundedCornerShape(28.dp)),
+        colors = ButtonDefaults.buttonColors(containerColor = Look.raised, contentColor = Look.ink),
+        onClick = {
+            val scene = Scan.scene ?: return@Button
+            ui.launch {
+                val pcm = runCatching { withContext(Dispatchers.Default) { scene.clap(treated) } }
+                    .onFailure { Log.w("RoomTone", "tone: could not render", it) }.getOrNull()
+                if (pcm != null) { Log.i("RoomTone", "tone: clap, treated=$treated"); Tone.play(pcm) }
+            }
+        },
+    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = Look.ink) }
+}
+
+/** Starts the layout search and shows its best plan in the room. */
+@Composable
+private fun Design() {
+    val ui = rememberCoroutineScope()
+    if (Scan.searching) { Text("Designing…", fontSize = 18.sp, fontWeight = FontWeight(600), color = Look.accent); return }
+    Button(
+        modifier = Modifier.clip(RoundedCornerShape(28.dp)),
+        colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
+        onClick = {
+            val scene = Scan.scene ?: return@Button
+            Scan.searching = true
+            ui.launch {
+                val found = runCatching { withContext(Dispatchers.Default) { scene.design() } }
+                    .onFailure { Log.w("RoomTone", "plan: search failed", it) }.getOrNull()
+                val best = found?.plans?.firstOrNull()
+                if (found != null && best != null) {
+                    scene.show(best.patches)
+                    val v = best.verdict
+                    Scan.proposal = Proposal(
+                        Metrics(v.speechRt, v.speechClarity, v.flutter),
+                        best.patches.groupingBy { RoomScene.NAMES[it.face] ?: "Surface" }.eachCount().toList().sortedByDescending { it.second },
+                        found.evaluations, best.patches.size)
+                    Log.i("RoomTone", "plan: after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(v.speechRt, v.speechClarity, v.flutter, found.evaluations))
+                } else Scan.headline = "The search did not finish. See the log."
+                Scan.searching = false
+            }
+        },
+    ) { Text("Design a treatment", fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.sheet) }
 }
 
 private fun rtColour(v: Float) = if (v <= 0.6f) Look.good else if (v <= 1.0f) Look.warn else Look.bad
 private fun clarityColour(v: Float) = if (v >= 2f) Look.good else if (v >= -2f) Look.warn else Look.bad
 private fun flutterColour(v: Float) = if (v <= 0.4f) Look.good else if (v <= 0.7f) Look.warn else Look.bad
-
-/** A section label with a small button beside it that plays the clap for that state of the room. */
-@Composable
-private fun Heading(label: String, action: String, treated: Boolean) {
-    val ui = rememberCoroutineScope()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
-        Button(
-            modifier = Modifier.clip(RoundedCornerShape(22.dp)),
-            colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
-            onClick = {
-                val scene = Scan.scene ?: return@Button
-                ui.launch {
-                    val pcm = runCatching { withContext(Dispatchers.Default) { scene.clap(treated) } }
-                        .onFailure { Log.w("RoomTone", "tone: could not render", it) }.getOrNull()
-                    if (pcm != null) Tone.play(pcm)
-                }
-            },
-        ) { Text(action, fontSize = 14.sp, fontWeight = FontWeight(600), color = Look.ink) }
-    }
-}
-
-@Composable
-private fun Tile(label: String, value: String, colour: Color, hint: String) {
-    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Look.card).padding(14.dp).width(138.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 14.sp, color = Look.soft)
-        Text(value, fontSize = 30.sp, fontWeight = FontWeight(700), color = colour)
-        Text(hint, fontSize = 12.sp, color = Look.soft)
-    }
-}
