@@ -75,6 +75,14 @@ data class Room(
         return a
     }
 
+    /** Absorption of one face in one band, in sabins, with the patches on it. */
+    fun faceAbsorption(face: Face, band: Int): Float {
+        val bare = base.getValue(face).absorption(band)
+        var a = faceArea(face) * bare
+        for (p in patches) if (p.face == face) a += p.area * (p.material.absorption(band) - bare)
+        return a
+    }
+
     fun meanAbsorption(band: Int): Float = absorptionArea(band) / surface
 
     fun contains(p: Point): Boolean = p.x > 0f && p.x < length && p.y > 0f && p.y < height && p.z > 0f && p.z < width

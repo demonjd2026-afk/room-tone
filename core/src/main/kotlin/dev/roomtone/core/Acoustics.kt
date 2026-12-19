@@ -9,9 +9,18 @@ import kotlin.math.max
 /** One sound path from the speaker to the listener. */
 data class Arrival(val via: Face?, val distance: Float, val delaySeconds: Float, val energy: FloatArray)
 
+/** One copy of the sound reaching the listener: how long after the direct sound, how strong per band, after how many bounces. */
+class Tap(val delaySeconds: Float, val energy: FloatArray, val bounces: Int)
+
+/**
+ * What the room returns for one short sound: every reflection traced within [window] seconds of the direct
+ * sound, then, per band, the energy of everything later ([tail]) and the rate it fades at ([rt60]).
+ */
+class Response(val taps: List<Tap>, val window: Float, val tail: FloatArray, val rt60: FloatArray)
+
 /** What the model predicts for one speaker and listener position. */
 data class Verdict(
-    /** Reverberation time per band, seconds (Eyring). */
+    /** Reverberation time per band, seconds (Arau-Puchades). */
     val rt60: FloatArray,
     /** Speech clarity C50 per band, decibels: early energy (first 50 ms) against everything later. */
     val c50: FloatArray,
@@ -23,17 +32,23 @@ data class Verdict(
 }
 
 /**
- * Room acoustics for a box-shaped room, in energy terms.
+ * Room acoustics for a box-shaped room, in energy terms. Where a panel sits matters in three ways:
  *
- * Reverberation time uses the Sabine and Eyring formulas. Clarity is a hybrid: the direct sound and the six
- * first-order reflections are traced exactly (image sources), so it matters where on a wall a panel sits;
- * everything after the second bounce is treated as a diffuse field decaying at the Eyring rate.
+ * - Reverberation time uses the Arau-Puchades formula, which treats the three pairs of facing surfaces
+ *   separately. Absorption crowded onto one pair shortens the decay less than the same area spread over all three.
+ * - Clarity traces every reflection that arrives within 60 ms of the direct sound (image sources, any number of
+ *   bounces), taking the material at each point a path actually touches. Only what comes later is treated as an
+ *   even, fading field (Barron's revised theory).
+ * - Flutter looks at the facing surfaces around the listener.
+ *
  * This is an engineering model. It has been checked against textbook cases, not against measured rooms.
  */
 object Acoustics {
     const val SPEED_OF_SOUND = 343f
     private const val SABINE = 0.161f
     private const val EARLY_SECONDS = 0.050f
+    /** How long after the direct sound reflections are traced one by one. Must exceed [EARLY_SECONDS]. */
+    const val TRACED_SECONDS = 0.060f
     /** ln(10^6): a 60 dB drop in energy. */
     private const val DECAY_60 = 13.8155f
 
@@ -45,6 +60,81 @@ object Acoustics {
     }
 
     /** The mirror image of [p] in a face of the room. */
+    /**
+     * Reverberation time by Arau-Puchades (1988): the Eyring decay of each pair of facing surfaces, combined as a
+     * geometric mean weighted by the pair's share of the surface. With even absorption it equals [eyring].
+     * Furniture, which sits on no surface, is shared between the pairs by area.
+     */
+    fun arau(room: Room, band: Int): Float {
+        val loose = room.furnishings.sumOf { (it.area * it.material.absorption(band)).toDouble() }.toFloat()
+        var logRt = 0f
+        for (pair in PAIRS) {
+            val area = room.faceArea(pair[0]) + room.faceArea(pair[1])
+            val share = area / room.surface
+            val mean = ((room.faceAbsorption(pair[0], band) + room.faceAbsorption(pair[1], band) + loose * share) / area).coerceIn(1e-4f, 0.999f)
+            logRt += share * ln(SABINE * room.volume / (-room.surface * ln(1f - mean)))
+        }
+        return exp(logRt)
+    }
+
+    private val PAIRS = listOf(listOf(Face.WALL_X0, Face.WALL_X1), listOf(Face.FLOOR, Face.CEILING), listOf(Face.WALL_Z0, Face.WALL_Z1))
+
+    /** A coordinate of an unfolded (mirrored) room brought back inside the real one. */
+    private fun fold(q: Float, size: Float): Float {
+        var m = q % (2f * size)
+        if (m < 0f) m += 2f * size
+        return if (m <= size) m else 2f * size - m
+    }
+
+    /**
+     * Every path from [source] to [listener] that arrives within [window] seconds of the direct sound, by the
+     * image-source method. Each image is a mirrored copy of the speaker; the straight line from it to the listener
+     * crosses one mirrored wall per bounce, and at each crossing the path loses what the material there absorbs.
+     */
+    fun response(room: Room, source: Point, listener: Point, window: Float = TRACED_SECONDS): Response {
+        require(room.contains(source) && room.contains(listener)) { "speaker and listener must be inside the room" }
+        val direct = max(source.distanceTo(listener), 0.1f)
+        val reach = direct + window * SPEED_OF_SOUND
+        val byFace = Face.entries.map { f -> room.patches.filter { it.face == f } }
+        val size = floatArrayOf(room.length, room.height, room.width)
+        val from = floatArrayOf(source.x, source.y, source.z)
+        val to = floatArrayOf(listener.x, listener.y, listener.z)
+        val low = arrayOf(Face.WALL_X0, Face.FLOOR, Face.WALL_Z0)
+        val high = arrayOf(Face.WALL_X1, Face.CEILING, Face.WALL_Z1)
+        val span = IntArray(3) { kotlin.math.ceil(reach / size[it]).toInt() + 1 }
+        val taps = ArrayList<Tap>()
+        val img = FloatArray(3)
+        val index = IntArray(3)
+        for (i in -span[0]..span[0]) for (j in -span[1]..span[1]) for (k in -span[2]..span[2]) {
+            index[0] = i; index[1] = j; index[2] = k
+            for (a in 0..2) img[a] = index[a] * size[a] + (if (index[a] % 2 == 0) from[a] else size[a] - from[a])
+            val dx = to[0] - img[0]; val dy = to[1] - img[1]; val dz = to[2] - img[2]
+            val d = max(kotlin.math.sqrt(dx * dx + dy * dy + dz * dz), 0.1f)
+            if (d > reach) continue
+            val energy = FloatArray(Bands.COUNT) { spread(d) }
+            for (a in 0..2) {
+                val step = to[a] - img[a]
+                // The planes of axis a lying between the image and the listener, one per bounce off that pair of surfaces.
+                val first = if (index[a] > 0) 1 else index[a] + 1
+                val last = if (index[a] > 0) index[a] else 0
+                for (plane in first..last) {
+                    val t = (plane * size[a] - img[a]) / step
+                    val qx = fold(img[0] + dx * t, size[0]); val qy = fold(img[1] + dy * t, size[1]); val qz = fold(img[2] + dz * t, size[2])
+                    val face = if (Math.floorMod(plane, 2) == 0) low[a] else high[a]
+                    val (u, v) = when (a) { 0 -> qz to qy; 1 -> qx to qz; else -> qx to qy }
+                    val material = byFace[face.ordinal].lastOrNull { it.covers(u, v) }?.material ?: room.base.getValue(face)
+                    for (band in 0 until Bands.COUNT) energy[band] *= 1f - material.absorption(band)
+                }
+            }
+            taps += Tap((d - direct) / SPEED_OF_SOUND, energy, kotlin.math.abs(i) + kotlin.math.abs(j) + kotlin.math.abs(k))
+        }
+        taps.sortBy { it.delaySeconds }
+        val rt = FloatArray(Bands.COUNT) { arau(room, it) }
+        // Barron: of the reflected sound, what arrives later than a time t after the speaker sounds is (4 / A) e^(-13.8 t / RT).
+        val tail = FloatArray(Bands.COUNT) { 4f / room.absorptionArea(it) * exp(-DECAY_60 * (direct / SPEED_OF_SOUND + window) / rt[it]) }
+        return Response(taps, window, tail, rt)
+    }
+
     fun image(room: Room, face: Face, p: Point): Point = when (face) {
         Face.FLOOR -> p.copy(y = -p.y)
         Face.CEILING -> p.copy(y = 2 * room.height - p.y)
@@ -87,25 +177,14 @@ object Acoustics {
     private fun spread(distance: Float): Float = 1f / (4f * PI.toFloat() * distance * distance)
 
     fun verdict(room: Room, source: Point, listener: Point): Verdict {
-        val paths = arrivals(room, source, listener)
-        val direct = paths.first().distance
-        val rt = FloatArray(Bands.COUNT) { eyring(room, it) }
+        val r = response(room, source, listener)
         val c50 = FloatArray(Bands.COUNT) { band ->
             var early = 0f
-            var late = 0f
-            for (p in paths) if (p.delaySeconds <= EARLY_SECONDS) early += p.energy[band] else late += p.energy[band]
-            // Sound that has bounced twice or more: a diffuse field holding (1 - a)^2 of the reverberant energy.
-            val mean = room.meanAbsorption(band).coerceIn(1e-4f, 0.999f)
-            val field = 4f * (1f - mean) * (1f - mean) / (room.surface * mean)
-            // It starts arriving after about two average flights between surfaces.
-            val meanFreePath = 4f * room.volume / room.surface
-            val starts = max(0f, (2f * meanFreePath - direct) / SPEED_OF_SOUND)
-            val earlyShare = if (starts >= EARLY_SECONDS) 0f else 1f - exp(-DECAY_60 * (EARLY_SECONDS - starts) / rt[band])
-            early += field * earlyShare
-            late += field * (1f - earlyShare)
+            var late = r.tail[band]
+            for (tap in r.taps) if (tap.delaySeconds <= EARLY_SECONDS) early += tap.energy[band] else late += tap.energy[band]
             10f * log10(early / max(late, 1e-12f))
         }
-        return Verdict(rt, c50, flutter(room, listener))
+        return Verdict(r.rt60, c50, flutter(room, listener))
     }
 
     /**

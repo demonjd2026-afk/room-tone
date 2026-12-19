@@ -17,9 +17,9 @@ import kotlin.random.Random
  * Four claps a fifth of a second apart, about the pace of syllables, because that is where a room's echo does
  * its harm: in a live room each clap is still ringing when the next arrives. A single clap hides that.
  *
- * The sound is built from the same quantities the readings use, at 1 kHz: the direct sound, the six single
- * bounces at their own delays and strengths, then a decaying wash of noise whose energy and decay time are
- * the model's reverberant field and reverberation time. It is one band and one ear, so it conveys how long
+ * The sound is built from the same quantities the readings use, at 1 kHz: the direct sound and every traced
+ * reflection at its own delay and strength, then a decaying wash of noise whose energy and decay time are
+ * the model's late field and reverberation time. It is one band and one ear, so it conveys how long
  * and how strong the room's answer is, not its tone colour or direction. Flutter echo is not rendered.
  */
 object Tone {
@@ -56,23 +56,20 @@ object Tone {
 
     /** What the room returns for one clap, with the direct sound's peak at 1. */
     private fun response(room: Room, source: Point, listener: Point): FloatArray {
-        val paths = Acoustics.arrivals(room, source, listener)
-        val direct = paths.first()
-        val rt = Acoustics.eyring(room, BAND)
+        val r = Acoustics.response(room, source, listener)
+        val direct = r.taps.first().energy[BAND]
+        val rt = r.rt60[BAND]
         val out = FloatArray((RATE * (rt * 1.3f + 0.2f)).toInt().coerceIn(RATE / 2, RATE * 4))
 
-        // Direct sound and single bounces: the dry clap, once per path, later and quieter.
-        for (p in paths) {
-            val at = ((p.delaySeconds - direct.delaySeconds) * RATE).toInt()
-            val gain = sqrt(p.energy[BAND] / direct.energy[BAND])
+        // Every traced reflection: the dry clap again, later and quieter by what the surfaces it touched took.
+        for (tap in r.taps) {
+            val at = (tap.delaySeconds * RATE).toInt()
+            val gain = sqrt(tap.energy[BAND] / direct)
             for (i in dry.indices) if (at + i < out.size) out[at + i] += gain * dry[i]
         }
 
-        // Everything that has bounced twice or more: noise with the reverberant field's energy, fading at the room's rate.
-        val mean = room.meanAbsorption(BAND).coerceIn(1e-4f, 0.999f)
-        val field = 4f * (1f - mean) * (1f - mean) / (room.surface * mean)
-        val starts = ((2f * 4f * room.volume / room.surface - direct.distance) / 343f).coerceAtLeast(0f)
-        val from = (starts * RATE).toInt()
+        // Everything later: noise carrying the energy the model gives the late field, fading at the room's rate.
+        val from = (r.window * RATE).toInt()
         val noise = Random(23)
         val tail = FloatArray(out.size)
         var smooth = 0f
@@ -83,7 +80,7 @@ object Tone {
             tail[i] = v
             energy += v * v
         }
-        val wanted = dry.sumOf { (it * it).toDouble() }.toFloat() * field / direct.energy[BAND]
+        val wanted = dry.sumOf { (it * it).toDouble() }.toFloat() * r.tail[BAND] / direct
         val scale = if (energy > 0f) sqrt(wanted / energy) else 0f
         for (i in from until out.size) out[i] += tail[i] * scale
         return out

@@ -114,10 +114,11 @@ private fun Results(now: Metrics) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val cut = if (p == null) 0 else Math.round((1f - p.after.rt / now.rt) * 100f)
         Text(
-            if (p == null) verdict(now.rt)
+            if (Scan.searching) "Designing a layout for ${Scan.panels} panels…"
+            else if (p == null) verdict(now.rt)
             else if (cut >= 5) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".")
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
-            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
+            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 5) Look.good else Look.warn)
         Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare by ear plays the room now, then with panels.",
             fontSize = 16.sp, color = Look.soft)
     }

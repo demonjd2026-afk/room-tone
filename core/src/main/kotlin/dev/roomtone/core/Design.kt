@@ -60,18 +60,22 @@ object Designer {
     fun search(room: Room, brief: Brief, seed: Long = 7, population: Int = 40, generations: Int = 30, keep: Int = 3): SearchResult {
         val random = Random(seed)
         var evaluations = 0
-        fun evaluate(patches: List<Patch>): Plan { evaluations++; return plan(room, patches, brief) }
+        // Layouts are drawn one after another, so the seed fixes them; scoring them is independent work and is shared between cores.
+        fun evaluate(layouts: List<List<Patch>>): List<Plan> {
+            evaluations += layouts.size
+            return layouts.parallelStream().map { plan(room, it, brief) }.collect(java.util.stream.Collectors.toList())
+        }
 
-        val untreated = evaluate(emptyList())
-        var pool = List(population) { evaluate(randomLayout(room, brief, random)) }.sortedByDescending { it.score }
+        val untreated = evaluate(listOf(emptyList())).first()
+        var pool = evaluate(List(population) { randomLayout(room, brief, random) }).sortedByDescending { it.score }
         val best = mutableListOf(pool.first().score)
         repeat(generations) {
             val parents = pool.take(population / 4)
-            val children = List(population - parents.size) {
+            val children = evaluate(List(population - parents.size) {
                 val a = parents[random.nextInt(parents.size)].patches
                 val b = parents[random.nextInt(parents.size)].patches
-                evaluate(mutate(room, brief, cross(room, brief, a, b, random), random))
-            }
+                mutate(room, brief, cross(room, brief, a, b, random), random)
+            })
             pool = (parents + children).sortedByDescending { it.score }
             best += pool.first().score
         }
