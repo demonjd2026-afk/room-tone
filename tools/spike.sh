@@ -22,8 +22,8 @@ fi
 
 echo
 echo "The app is open in the emulator."
-echo "If a permission prompt appears, allow it. Then click  1. Read the room."
-for i in 40 30 20 10; do echo "  saving the log in $i seconds"; sleep 10; done
+echo "If a permission prompt appears, allow it. Then click  Read this room, then  Design a treatment."
+for i in 60 50 40 30 20 10; do echo "  saving the log in $i seconds"; sleep 10; done
 
 "$ADB" logcat -d -s RoomTone AndroidRuntime > spike-log.txt
 {

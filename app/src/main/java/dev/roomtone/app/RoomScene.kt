@@ -11,6 +11,10 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import dev.roomtone.core.Acoustics
+import dev.roomtone.core.Brief
+import dev.roomtone.core.Designer
+import dev.roomtone.core.Patch
+import dev.roomtone.core.SearchResult
 import dev.roomtone.core.Face
 import dev.roomtone.core.Fitted
 import dev.roomtone.core.Point
@@ -27,39 +31,95 @@ class RoomScene {
     val root = Entity().apply { setName("RoomScene") }
     private val rod = MeshResource.createCylinder(1f, 1f) // unit cylinder along y, sized per line by scale
     private var drawn = false
+    private var fitted: Fitted? = null
+    private var panels = Entity().apply { setName("Panels") }
 
-    /** Positions used until the user can place these: the speaker 30% and the listener 60% along the room. */
-    fun speaker(f: Fitted) = Point(f.room.length * 0.3f, 1.2f, f.room.width * 0.5f)
-    fun listener(f: Fitted) = Point(f.room.length * 0.6f, 1.2f, f.room.width * 0.5f)
+    /**
+     * Positions used until the user can place these. The view opens at the world origin looking along -z, so both
+     * are set out in front of it: the listener a little to the right, the speaker further away to the left.
+     * That the view opens at the origin is an assumption taken from the first capture, not from documentation.
+     */
+    fun speaker(f: Fitted) = inRoom(f, -1.3f, -3.4f)
+    fun listener(f: Fitted) = inRoom(f, 0.9f, -2.0f)
+
+    private fun inRoom(f: Fitted, worldX: Float, worldZ: Float) = Point(
+        (worldX - f.origin.x).coerceIn(0.4f, f.room.length - 0.4f), 1.2f, (worldZ - f.origin.z).coerceIn(0.4f, f.room.width - 0.4f))
 
     fun draw(f: Fitted) {
         if (drawn) return
         drawn = true
+        fitted = f
+        root.addChild(panels)
         val r = f.room
         fun world(p: Point) = Vector3(f.origin.x + p.x, f.origin.y + p.y, f.origin.z + p.z)
 
         // The twelve edges of the fitted box.
         val xs = floatArrayOf(0f, r.length); val ys = floatArrayOf(0f, r.height); val zs = floatArrayOf(0f, r.width)
-        for (y in ys) for (z in zs) line(world(Point(0f, y, z)), world(Point(r.length, y, z)), OUTLINE, 0.012f)
-        for (x in xs) for (z in zs) line(world(Point(x, 0f, z)), world(Point(x, r.height, z)), OUTLINE, 0.012f)
-        for (x in xs) for (y in ys) line(world(Point(x, y, 0f)), world(Point(x, y, r.width)), OUTLINE, 0.012f)
+        for (y in ys) for (z in zs) line(world(Point(0f, y, z)), world(Point(r.length, y, z)), OUTLINE, 0.006f)
+        for (x in xs) for (z in zs) line(world(Point(x, 0f, z)), world(Point(x, r.height, z)), OUTLINE, 0.006f)
+        for (x in xs) for (y in ys) line(world(Point(x, y, 0f)), world(Point(x, y, r.width)), OUTLINE, 0.006f)
 
         val source = speaker(f)
         val ear = listener(f)
         ball(world(source), 0.09f, SPEAKER)
         ball(world(ear), 0.07f, LISTENER)
-        line(world(source), world(ear), DIRECT, 0.014f)
+        line(world(source), world(ear), DIRECT, 0.006f)
         for (face in Face.entries) {
             val bounce = Acoustics.bouncePoint(r, face, source, ear)
             val colour = PATHS[face.ordinal % PATHS.size]
-            line(world(source), world(bounce), colour, 0.008f)
-            line(world(bounce), world(ear), colour, 0.008f)
-            ball(world(bounce), 0.04f, colour)
+            line(world(source), world(bounce), colour, 0.004f)
+            line(world(bounce), world(ear), colour, 0.004f)
+            ball(world(bounce), 0.035f, colour)
         }
         val v = Acoustics.verdict(r, source, ear)
         Log.i("RoomTone", "scene: room %.2f x %.2f x %.2f m at %.2f,%.2f,%.2f; rt=%.2f s clarity=%.1f dB flutter=%.2f".format(
             r.length, r.width, r.height, f.origin.x, f.origin.y, f.origin.z, v.speechRt, v.speechClarity, v.flutter))
-        Scan.verdict = "Reverberation %.2f s   Speech clarity %.1f dB   Flutter %.2f".format(v.speechRt, v.speechClarity, v.flutter)
+        Scan.metrics = Metrics(v.speechRt, v.speechClarity, v.flutter)
+        val k1 = 3 // the 1 kHz band
+        val paths = Acoustics.arrivals(r, source, ear)
+        val direct = paths.first().energy[k1]
+        Scan.paths = paths.map { p ->
+            val c = p.via?.let { RGB[it.ordinal % RGB.size] } ?: floatArrayOf(1f, 1f, 1f)
+            PathRow(NAMES[p.via] ?: "Direct", androidx.compose.ui.graphics.Color(c[0], c[1], c[2], 1f), p.delaySeconds * 1000f,
+                10f * kotlin.math.log10(p.energy[k1] / direct))
+        }
+        Scan.scene = this
+        Scan.headline = "Room read: %.1f m by %.1f m, %.1f m high. %d surfaces found.".format(r.length, r.width, r.height, Scan.found.size)
+    }
+
+    /**
+     * Searches panel layouts for this room. Pure arithmetic, safe to run off the main thread.
+     * Windows and doors found in the scan are kept clear.
+     */
+    fun design(): SearchResult? {
+        val f = fitted ?: return null
+        val brief = Brief(source = speaker(f), listener = listener(f), panels = PANELS, keepClear = f.keepClear)
+        return Designer.search(f.room, brief)
+    }
+
+    /** Draws a layout on the walls and ceiling as thin slabs, replacing any layout shown before. Main thread only. */
+    fun show(layout: List<Patch>) {
+        val f = fitted ?: return
+        panels.removeFromParent()
+        panels = Entity().apply { setName("Panels") }
+        root.addChild(panels)
+        val r = f.room
+        val t = 0.05f // slab thickness, metres
+        for (p in layout) {
+            val cu = p.u + p.width / 2f; val cv = p.v + p.height / 2f
+            val (centre, size) = when (p.face) {
+                Face.FLOOR -> Point(cu, t / 2f, cv) to Vector3(p.width, t, p.height)
+                Face.CEILING -> Point(cu, r.height - t / 2f, cv) to Vector3(p.width, t, p.height)
+                Face.WALL_X0 -> Point(t / 2f, cv, cu) to Vector3(t, p.height, p.width)
+                Face.WALL_X1 -> Point(r.length - t / 2f, cv, cu) to Vector3(t, p.height, p.width)
+                Face.WALL_Z0 -> Point(cu, cv, t / 2f) to Vector3(p.width, p.height, t)
+                Face.WALL_Z1 -> Point(cu, cv, r.width - t / 2f) to Vector3(p.width, p.height, t)
+            }
+            val e = ModelEntity(MeshResource.createBox(size, 0.01f), material(PANEL))
+            e.transform().setPosition(Vector3(f.origin.x + centre.x, f.origin.y + centre.y, f.origin.z + centre.z))
+            panels.addChild(e)
+        }
+        Log.i("RoomTone", "plan: drew ${layout.size} panels: " + layout.joinToString { "%s %.1f,%.1f".format(it.face, it.u, it.v) })
     }
 
     private fun material(c: Color4) = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply { setBaseColor(c) }
@@ -97,14 +157,21 @@ class RoomScene {
         root.addChild(e)
     }
 
-    private companion object {
+    companion object {
+        const val PANELS = 8
+        val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.55f)
+        val NAMES = mapOf(
+            Face.FLOOR to "Floor", Face.CEILING to "Ceiling", Face.WALL_X0 to "Left wall",
+            Face.WALL_X1 to "Right wall", Face.WALL_Z0 to "Far wall", Face.WALL_Z1 to "Near wall")
         val OUTLINE = Color4(0.24f, 0.90f, 1.00f, 0.9f)
         val SPEAKER = Color4(1.00f, 0.82f, 0.30f, 1f)
         val LISTENER = Color4(1.00f, 1.00f, 1.00f, 1f)
         val DIRECT = Color4(1.00f, 1.00f, 1.00f, 0.95f)
-        val PATHS = listOf(
-            Color4(0.55f, 0.48f, 1.00f, 0.9f), Color4(1.00f, 0.36f, 0.66f, 0.9f), Color4(0.35f, 0.90f, 0.60f, 0.9f),
-            Color4(1.00f, 0.62f, 0.25f, 0.9f), Color4(0.40f, 0.70f, 1.00f, 0.9f), Color4(0.95f, 0.90f, 0.40f, 0.9f),
+        /** One colour per surface, as red, green, blue. The panel and the rods in the room use the same ones. */
+        val RGB = listOf(
+            floatArrayOf(0.55f, 0.48f, 1.00f), floatArrayOf(1.00f, 0.36f, 0.66f), floatArrayOf(0.35f, 0.90f, 0.60f),
+            floatArrayOf(1.00f, 0.62f, 0.25f), floatArrayOf(0.40f, 0.70f, 1.00f), floatArrayOf(0.95f, 0.90f, 0.40f),
         )
+        val PATHS = RGB.map { Color4(it[0], it[1], it[2], 0.9f) }
     }
 }

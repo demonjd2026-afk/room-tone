@@ -18,7 +18,7 @@ import com.pico.spatial.ui.platform.containers.StageStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val ROOM_STAGE = "room-stage"
+const val ROOM_STAGE = "room-stage"
 private const val TAG = "RoomTone"
 
 /** What the room scan has found so far. Shared so the launcher window, which is always in view, can show it. */
@@ -27,9 +27,21 @@ object Scan {
     var status by mutableStateOf("Not started")
     var updates by mutableIntStateOf(0)
     var verdict by mutableStateOf("")
+    var headline by mutableStateOf("See how this room treats sound, then improve it.")
+    var metrics by mutableStateOf<Metrics?>(null)
+    var paths by mutableStateOf<List<PathRow>>(emptyList())
+    var scene: RoomScene? = null
+    var searching by mutableStateOf(false)
+    var proposal by mutableStateOf<Proposal?>(null)
     /** The reported planes in the form the acoustics core reads. */
     val found = ArrayList<dev.roomtone.core.Plane>()
 }
+
+/** The three numbers the panel leads with. */
+data class Metrics(val rt: Float, val clarity: Float, val flutter: Float)
+
+/** A layout the search settled on: the numbers after it, where the panels went, and how many layouts were tried. */
+data class Proposal(val after: Metrics, val placed: List<Pair<String, Int>>, val tried: Int, val panels: Int)
 
 /** Any value as short text: arrays and lists by size and first items, so an unknown type still prints usefully. */
 private fun brief(v: Any?): String = when (v) {
@@ -45,35 +57,10 @@ private fun brief(v: Any?): String = when (v) {
 /** Feasibility spike: which planes, with which labels, does the system report for this room? Can the app play sound? */
 fun mainApp(scope: SpatialAppScope) = with(scope) {
     DefaultWindowContainer {
-        PicoTheme { Launcher() }
+        PicoTheme { Console() }
     }
     Stage(id = ROOM_STAGE, immersion = Immersion(default = 0)) {
         PicoTheme { RoomStage() }
-    }
-}
-
-@Composable
-private fun Launcher() {
-    val nav = LocalSpatialNavigator.current
-    val ui = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Room Tone: feasibility spike")
-        Text("Step 1 reads the room. Step 2 plays a generated sound. Results also go to logcat under the tag RoomTone.")
-        var note by remember { mutableStateOf("") }
-        Button(onClick = {
-            Log.i(TAG, "launcher: Read the room pressed")
-            note = "Opening the room stage"
-            ui.launch {
-                runCatching { nav.openStage(ROOM_STAGE, style = StageStyle.Mixed) }
-                    .onSuccess { Log.i(TAG, "launcher: openStage returned $it"); note = "openStage returned: $it" }
-                    .onFailure { Log.w(TAG, "launcher: openStage failed", it); note = "openStage failed: ${it.message}" }
-            }
-        }) { Text("1. Read the room") }
-        Text(note)
-        Text("Scan: ${Scan.status}   updates ${Scan.updates}   planes ${Scan.planes.size}")
-        Text(Scan.verdict)
-        Scan.planes.values.groupingBy { it }.eachCount().toSortedMap().forEach { (label, count) -> Text("$label: $count") }
-        Button(onClick = { Tone.clap() }) { Text("2. Play a clap") }
     }
 }
 
