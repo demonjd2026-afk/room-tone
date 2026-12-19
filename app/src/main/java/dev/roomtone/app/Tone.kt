@@ -12,7 +12,10 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Makes a hand clap audible as the model says the room would return it.
+ * Makes a short run of claps audible as the model says the room would return them.
+ *
+ * Four claps a fifth of a second apart, about the pace of syllables, because that is where a room's echo does
+ * its harm: in a live room each clap is still ringing when the next arrives. A single clap hides that.
  *
  * The sound is built from the same quantities the readings use, at 1 kHz: the direct sound, the six single
  * bounces at their own delays and strengths, then a decaying wash of noise whose energy and decay time are
@@ -22,7 +25,9 @@ import kotlin.random.Random
 object Tone {
     private const val RATE = 48_000
     private const val BAND = 3 // 1 kHz
-    private const val DRY_PEAK = 0.30f // the direct clap's peak, as a share of full scale, the same for every room
+    private const val DRY_PEAK = 0.40f // the direct clap's peak, as a share of full scale, the same for every room
+    private const val CLAPS = 4
+    private const val GAP = RATE / 5 // samples between claps
 
     /** A dry clap: 25 ms of smoothed noise with a sharp attack and a fast decay. The same samples every time. */
     private val dry: FloatArray = Random(11).let { r ->
@@ -33,8 +38,24 @@ object Tone {
         }
     }.let { d -> val peak = d.maxOf { kotlin.math.abs(it) }; FloatArray(d.size) { d[it] / peak } }
 
-    /** The clap as heard at [listener] from [source] in [room]. Pure arithmetic: call it off the main thread. */
+    /** The claps as heard at [listener] from [source] in [room]. Pure arithmetic: call it off the main thread. */
     fun render(room: Room, source: Point, listener: Point): ShortArray {
+        val one = response(room, source, listener)
+        val out = FloatArray(one.size + GAP * (CLAPS - 1))
+        for (k in 0 until CLAPS) for (i in one.indices) out[k * GAP + i] += one[i]
+        return ShortArray(out.size) { (out[it] * DRY_PEAK * 32767f).toInt().coerceIn(-32767, 32767).toShort() }
+    }
+
+    /** One after the other with a short silence between, so the two can be compared by ear. */
+    fun sequence(first: ShortArray, second: ShortArray): ShortArray {
+        val pause = RATE * 6 / 10
+        return ShortArray(first.size + pause + second.size) { i ->
+            if (i < first.size) first[i] else if (i < first.size + pause) 0 else second[i - first.size - pause]
+        }
+    }
+
+    /** What the room returns for one clap, with the direct sound's peak at 1. */
+    private fun response(room: Room, source: Point, listener: Point): FloatArray {
         val paths = Acoustics.arrivals(room, source, listener)
         val direct = paths.first()
         val rt = Acoustics.eyring(room, BAND)
@@ -65,8 +86,7 @@ object Tone {
         val wanted = dry.sumOf { (it * it).toDouble() }.toFloat() * field / direct.energy[BAND]
         val scale = if (energy > 0f) sqrt(wanted / energy) else 0f
         for (i in from until out.size) out[i] += tail[i] * scale
-
-        return ShortArray(out.size) { (out[it] * DRY_PEAK * 32767f).toInt().coerceIn(-32767, 32767).toShort() }
+        return out
     }
 
     /** Plays samples once. Failure to play is logged, never thrown. */

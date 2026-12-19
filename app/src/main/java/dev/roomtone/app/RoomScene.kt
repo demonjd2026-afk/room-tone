@@ -105,6 +105,13 @@ class RoomScene {
         return Tone.render(room, speaker(f), listener(f))
     }
 
+    /** The room as it is, a pause, then the room with the shown layout. Off the main thread. */
+    fun compare(): ShortArray? {
+        val before = clap(false) ?: return null
+        val after = clap(true) ?: return null
+        return Tone.sequence(before, after)
+    }
+
     /** Draws a layout on the walls and ceiling as thin slabs, replacing any layout shown before. Main thread only. */
     fun show(layout: List<Patch>) {
         val f = fitted ?: return
@@ -167,7 +174,7 @@ class RoomScene {
     }
 
     companion object {
-        val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.55f)
+        val PANEL = Color4(0.24f, 0.90f, 1.00f, 0.34f)
         val NAMES = mapOf(
             Face.FLOOR to "Floor", Face.CEILING to "Ceiling", Face.WALL_X0 to "Left wall",
             Face.WALL_X1 to "Right wall", Face.WALL_Z0 to "Far wall", Face.WALL_Z1 to "Near wall")

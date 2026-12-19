@@ -94,7 +94,7 @@ private fun Results(now: Metrics) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(if (p == null) verdict(now.rt) else "With ${p.panels} panels: " + verdict(p.after.rt).replaceFirstChar { it.lowercase() },
             fontSize = 24.sp, fontWeight = FontWeight(700), color = rtColour(shown.rt))
-        Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare the two sounds below.",
+        Text(if (p == null) "Measured for someone talking to you across this room." else "The panels are drawn on your walls and ceiling. Compare by ear plays the room now, then with panels.",
             fontSize = 16.sp, color = Look.soft)
     }
 
@@ -108,8 +108,9 @@ private fun Results(now: Metrics) {
     }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Listen("Hear it now", treated = false)
-        if (p != null) Listen("Hear it with panels", treated = true)
+        if (p != null) Listen("Compare by ear", null)
+        Listen(if (p == null) "Hear this room" else "Now", false)
+        if (p != null) Listen("With panels", true)
         if (p == null) Design()
         PanelCount()
     }
@@ -168,22 +169,22 @@ private fun Measure(label: String, meaning: String, now: String, nowColour: Colo
     }
 }
 
-/** Plays the clap as the room returns it, now or with the panels. */
+/** Plays claps as the room returns them: now, with the panels, or (null) one after the other. */
 @Composable
-private fun Listen(label: String, treated: Boolean) {
+private fun Listen(label: String, treated: Boolean?) {
     val ui = rememberCoroutineScope()
     Button(
         modifier = Modifier.clip(RoundedCornerShape(28.dp)),
-        colors = ButtonDefaults.buttonColors(containerColor = Look.raised, contentColor = Look.ink),
+        colors = ButtonDefaults.buttonColors(containerColor = if (treated == null) Look.accent else Look.raised, contentColor = if (treated == null) Look.sheet else Look.ink),
         onClick = {
             val scene = Scan.scene ?: return@Button
             ui.launch {
-                val pcm = runCatching { withContext(Dispatchers.Default) { scene.clap(treated) } }
+                val pcm = runCatching { withContext(Dispatchers.Default) { if (treated == null) scene.compare() else scene.clap(treated) } }
                     .onFailure { Log.w("RoomTone", "tone: could not render", it) }.getOrNull()
                 if (pcm != null) { Log.i("RoomTone", "tone: clap, treated=$treated"); Tone.play(pcm) }
             }
         },
-    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = Look.ink) }
+    ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight(600), color = if (treated == null) Look.sheet else Look.ink) }
 }
 
 /** Searches for the best layout with the chosen number of panels and shows it in the room. */
