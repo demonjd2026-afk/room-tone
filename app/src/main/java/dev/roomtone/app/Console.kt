@@ -151,7 +151,7 @@ fun Console() {
 
 /** The size the control panel is laid out at; see [Console]. */
 private val DESIGN_WIDTH = 1180.dp
-private val DESIGN_HEIGHT = 560.dp
+private val DESIGN_HEIGHT = 600.dp
 
 @Composable
 private fun Step(number: String, title: String, text: String) {
@@ -243,7 +243,7 @@ private fun Results(now: Metrics) {
                 if (Scan.vetoes.isEmpty()) Text("Tap a surface here, or a single panel in the room, to keep it clear. The agents design again.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 else Refused()
                 Surfaces(p)
-                if (p.panels < Scan.panels && p.trimmed == 0) Text("Only ${p.panels} of ${Scan.panels} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
+                if (p.panels < p.asked && p.trimmed == 0 && !Scan.searching) Text("Only ${p.panels} of ${p.asked} panels fit on the surfaces left.", fontSize = 14.sp, color = Look.warn)
                 // The record of how the plan was reached: which agent did what, with its own numbers.
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (step in p.steps) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -510,7 +510,7 @@ internal fun design(ui: kotlinx.coroutines.CoroutineScope) {
             Scan.proposal = Proposal(
                 Metrics(v.speechRt, v.speechClarity, v.flutter),
                 best.patches.groupingBy { it.face }.eachCount(), best.patches.size, found.steps,
-                best.patches.sortedWith(compareBy({ it.face.ordinal }, { it.u }, { it.v })).map { dev.roomtone.core.Placement.describe(it) }, found.trimmed)
+                best.patches.sortedWith(compareBy({ it.face.ordinal }, { it.u }, { it.v })).map { dev.roomtone.core.Placement.describe(it) }, found.trimmed, count)
             Log.i("RoomTone", "plan: kept clear ${banned.map { RoomScene.SHORT[it] }}")
             Log.i("RoomTone", "plan: %d panels, after rt=%.2f clarity=%.1f flutter=%.2f tried=%d".format(best.patches.size, v.speechRt, v.speechClarity, v.flutter, found.screened))
             for (step in found.steps) Log.i("RoomTone", "plan: ${step.agent}: ${step.text}")

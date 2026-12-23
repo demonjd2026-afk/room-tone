@@ -21,6 +21,8 @@ tools/typecheck/build/
 
 # Demo recording and tooling stay out of the repo
 demo-capture*.mov
+*.mov
+*.mkv
 demo-capture*.mp4
 
 # Diagnostics

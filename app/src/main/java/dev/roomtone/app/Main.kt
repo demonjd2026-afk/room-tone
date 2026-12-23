@@ -94,6 +94,8 @@ data class Proposal(
     val positions: List<String> = emptyList(),
     /** Panels the Critic took away because the room was better off without them. */
     val trimmed: Int = 0,
+    /** How many panels were asked for when this plan was made. */
+    val asked: Int = panels,
 )
 
 /** What a room is used for, and the echo time that suits it, in seconds. These are common guideline figures. */
