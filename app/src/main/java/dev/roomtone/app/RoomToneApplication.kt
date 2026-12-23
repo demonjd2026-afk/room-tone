@@ -46,6 +46,8 @@ class LaunchActivity : SpatialLaunchActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         Log.i("RoomTone", "app: permission answer ${permissions.toList()} -> ${grantResults.toList()}")
-        answer = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        // An empty result means the prompt was interrupted, not that the user refused.
+        if (grantResults.isEmpty()) return
+        answer = grantResults.first() == PackageManager.PERMISSION_GRANTED
     }
 }

@@ -115,8 +115,11 @@ fun Console() {
                 modifier = Modifier.clip(RoundedCornerShape(28.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = Look.accent, contentColor = Look.sheet),
                 onClick = {
+                    // A second press while the first is still being answered would ask twice and cancel the first prompt.
+                    if (Opening.busy) return@Button
+                    Opening.busy = true
                     Sfx.play(Sfx.Kind.PRESS)
-                    ui.launch {
+                    ui.launch { try {
                         if (!LaunchActivity.granted(context)) {
                             if (!LaunchActivity.ask(context)) { Scan.headline = "Room Tone needs the spatial data permission. Reopen the app to allow it."; return@launch }
                             Scan.headline = "Allow access to read the shape of this room."
@@ -131,7 +134,7 @@ fun Console() {
                         Scan.headline = "Reading the room"
                         runCatching { nav.openStage(ROOM_STAGE, style = StageStyle.Mixed) }
                             .onFailure { Scan.headline = "Could not open the room view: ${it.message}" }
-                    }
+                    } finally { Opening.busy = false } }
                 },
             ) { Text("Read this room", fontSize = 18.sp, fontWeight = FontWeight(700), color = Look.sheet) }
         } else {
@@ -156,6 +159,9 @@ private fun Step(number: String, title: String, text: String) {
         }
     }
 }
+
+/** True while one press of "Read this room" is still being dealt with. */
+private object Opening { @Volatile var busy = false }
 
 /** Everything shown once the room is read: a plain verdict, the three measures, what to do next, and the detail. */
 @Composable
