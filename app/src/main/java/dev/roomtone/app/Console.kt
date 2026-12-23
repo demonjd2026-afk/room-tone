@@ -166,12 +166,12 @@ private fun Results(now: Metrics) {
         val cut = if (p == null) 0 else Math.round((1f - p.after.rt / now.rt) * 100f)
         Text(
             if (Scan.searching) "Designing a layout for ${Scan.panels} panels…"
-            else if (p == null) verdict(now.rt)
+            else if (p == null) verdict(now)
             else if (cut >= 15) "With ${p.panels} panels the echo is $cut% shorter" + (if (p.after.clarity > now.clarity + 0.5f) " and speech is clearer." else ".") +
                 (if (p.trimmed > 0) " More would deaden the room." else "")
             else if (cut >= 5) "With ${p.panels} panels the echo is only $cut% shorter. A room this size needs more than that."
             else "With ${p.panels} panels little changes. Try more panels or free up a surface.",
-            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) rtColour(now.rt) else if (cut >= 15) Look.good else Look.warn)
+            fontSize = 24.sp, fontWeight = FontWeight(700), color = if (Scan.searching) Look.accent else if (p == null) (if (rings(now)) Look.warn else rtColour(now.rt)) else if (cut >= 15) Look.good else Look.warn)
         // Once there is a plan the agents' record needs the room, and the buttons below speak for themselves.
         if (p == null) Text("Measured from where you are, for sound coming from the speaker. Drag the speaker to move it.", fontSize = 16.sp, color = Look.soft)
     }
@@ -189,8 +189,9 @@ private fun Results(now: Metrics) {
         if (p != null) Listen("Compare the echo alone", null)
         Listen(if (p == null) "Hear this room" else "Now", false)
         if (p != null) Listen("With panels", true)
-        if (p == null) Design()
-        PanelCount()
+        // A room already at its target gets no design button: nothing should be hung in it.
+        if (p == null && !settled(now)) Design()
+        if (p != null || !settled(now)) PanelCount()
         if (p != null) Button(
             modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "Where to hang each panel, in metres" },
             colors = ButtonDefaults.buttonColors(containerColor = if (Scan.page == Page.POSITIONS) Look.accent else Look.card, contentColor = Look.ink),
@@ -218,10 +219,12 @@ private fun Results(now: Metrics) {
         }
         Column(Modifier.width(676.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (p == null) {
-                Text("Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+                Text(if (settled(now) && !Scan.searching) "Nothing to hang" else "Next step", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
                 Text(
                     if (Scan.searching) "A learned model proposes layouts, the physics simulator checks them, a critic rejects what does not hold up."
-                    else "Three agents place ${Scan.panels} absorbing panels (0.6 m by 1.2 m) where they help speech most. Windows and doors stay clear. Wall materials are assumed, so treat the numbers as a guide.",
+                    else if (settled(now)) "The echo time already suits ${Scan.use.what}, so absorbing panels would only deaden the room." +
+                        (if (rings(now)) " The flutter comes from bare walls facing each other: shelves, pictures or furniture against one of them break it up without shortening the echo." else "")
+                    else "Three agents place ${Scan.panels} absorbing panels (0.6 m by 1.2 m) where they help ${Scan.use.what} most. Windows and doors stay clear. Wall materials are assumed, so treat the numbers as a guide.",
                     fontSize = 16.sp, color = Look.ink,
                 )
             } else {
@@ -241,9 +244,17 @@ private fun Results(now: Metrics) {
     }
 }
 
-private fun verdict(rt: Float): String {
+/** True when the echo time is already at the target for the room's purpose, so panels would only take it below. */
+private fun settled(m: Metrics) = m.rt <= Scan.use.target + 0.03f
+
+/** True when the echo time is fine but bare facing walls still ring. */
+private fun rings(m: Metrics) = settled(m) && m.rt >= Scan.use.target - 0.2f && m.flutter > 0.6f
+
+private fun verdict(m: Metrics): String {
     val use = Scan.use
+    val rt = m.rt
     return when {
+        rings(m) -> "The echo time suits ${use.what}, but bare facing walls ring."
         rt < use.target - 0.2f -> "This room is drier than ${use.what} needs."
         rt <= use.target + 0.1f -> "This room is well controlled for ${use.what}."
         rt <= use.target + 0.5f -> "This room is a little echoey for ${use.what}."
