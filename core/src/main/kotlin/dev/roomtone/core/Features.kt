@@ -42,7 +42,7 @@ object Features {
             f[n++] = a / Bands.SPEECH.size / room.faceArea(face)
         }
         var loose = 0f
-        for (band in Bands.SPEECH) for (x in room.furnishings) loose += x.area * x.material.absorption(band)
+        for (band in Bands.SPEECH) loose += room.loose(band)
         f[n++] = loose / Bands.SPEECH.size / room.surface
         var rt = 0f
         for (band in Bands.SPEECH) rt += Acoustics.arau(room, band)

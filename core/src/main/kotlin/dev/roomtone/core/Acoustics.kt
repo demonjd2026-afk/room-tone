@@ -70,7 +70,7 @@ object Acoustics {
      * Furniture, which sits on no surface, is shared between the pairs by area.
      */
     fun arau(room: Room, band: Int): Float {
-        val loose = room.furnishings.sumOf { (it.area * it.material.absorption(band)).toDouble() }.toFloat()
+        val loose = room.loose(band)
         var logRt = 0f
         for (pair in PAIRS) {
             val area = room.faceArea(pair[0]) + room.faceArea(pair[1])

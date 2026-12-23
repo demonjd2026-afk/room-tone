@@ -29,6 +29,18 @@ class LaunchActivity : SpatialLaunchActivity() {
         private var current: java.lang.ref.WeakReference<LaunchActivity>? = null
         /** The user's answer to the last prompt: true allowed, false refused, null not answered yet. */
         @Volatile var answer: Boolean? = null
+        /** The same for the microphone, which is asked for only when the user wants to check the model with a clap. */
+        @Volatile var micAnswer: Boolean? = null
+
+        fun micGranted(context: android.content.Context) =
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        fun askMic(context: android.content.Context): Boolean {
+            val activity = (context as? android.app.Activity) ?: current?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+            micAnswer = null
+            activity?.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 2) ?: return false
+            return true
+        }
 
         fun granted(context: android.content.Context) =
             context.checkSelfPermission(SPATIAL_DATA) == PackageManager.PERMISSION_GRANTED
@@ -48,6 +60,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         Log.i("RoomTone", "app: permission answer ${permissions.toList()} -> ${grantResults.toList()}")
         // An empty result means the prompt was interrupted, not that the user refused.
         if (grantResults.isEmpty()) return
-        answer = grantResults.first() == PackageManager.PERMISSION_GRANTED
+        val allowed = grantResults.first() == PackageManager.PERMISSION_GRANTED
+        if (requestCode == 2) micAnswer = allowed else answer = allowed
     }
 }

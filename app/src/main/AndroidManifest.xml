@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reads the room planes the system reports and plays generated sound. No network. -->
+<!-- Reads the room planes the system reports, plays generated sound, and can listen for one clap. No network. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Reading the room's planes needs the user's consent to spatial data. -->
     <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+    <!-- Only for the optional check against a real clap; asked for when the user chooses it. Nothing is stored or sent. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".RoomToneApplication"

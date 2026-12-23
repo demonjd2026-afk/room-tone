@@ -33,6 +33,11 @@ data class Room(
     val base: Map<Face, Material>,
     val patches: List<Patch> = emptyList(),
     val furnishings: List<Furnishing> = emptyList(),
+    /**
+     * Absorption the headset cannot see, in sabins per band: clutter, soft things, leaks. Empty until a measured clap
+     * shows how much there is, see [Calibration]. It can be negative when the room rings longer than its shape suggests.
+     */
+    val unseen: List<Float> = emptyList(),
 ) {
     init {
         require(length > 0f && height > 0f && width > 0f)
@@ -71,6 +76,12 @@ data class Room(
             a += faceArea(face) * bare
             for (p in patches) if (p.face == face) a += p.area * (p.material.absorption(band) - bare)
         }
+        return a + loose(band)
+    }
+
+    /** Absorption in one band that sits on no surface: the furnishings, and whatever a measurement added. */
+    fun loose(band: Int): Float {
+        var a = unseen.getOrElse(band) { 0f }
         for (f in furnishings) a += f.area * f.material.absorption(band)
         return a
     }

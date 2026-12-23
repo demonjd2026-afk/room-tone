@@ -59,6 +59,15 @@ object Scan {
     var page by mutableStateOf(Page.DETAIL)
     /** Goes up each time the user asks for the room to be read again. */
     var round by mutableIntStateOf(0)
+    /** True while the microphone is listening for a clap. */
+    var listening by mutableStateOf(false)
+    /** The last clap measured in the real room, and what went wrong if there is no reading. */
+    var measured by mutableStateOf<dev.roomtone.core.Measured?>(null)
+    var clapNote by mutableStateOf("")
+    /** The clap the model has been corrected to, when the user chose to use one; null means shape and materials alone. */
+    var calibrated by mutableStateOf<dev.roomtone.core.Measured?>(null)
+    /** What the model said for speech before it was corrected, kept to show how far off it was. */
+    var uncorrected by mutableStateOf(0f)
     /** True while the user is carrying the speaker. */
     var carrying = false
 
@@ -92,7 +101,7 @@ enum class Use(val label: String, val target: Float, val what: String) {
     SPEECH("Speech", 0.5f, "speech"), MUSIC("Live music", 0.8f, "music"), CINEMA("Home cinema", 0.35f, "film sound")
 }
 
-enum class Page { DETAIL, POSITIONS, SETTINGS }
+enum class Page { DETAIL, POSITIONS, SETTINGS, CHECK }
 
 /** The app: a control panel that is always in view, and a stage over the real room where the scene is drawn. */
 fun mainApp(scope: SpatialAppScope) = with(scope) {
@@ -175,7 +184,13 @@ private fun RoomStage() {
                 for (p in reported.sortedBy { it.label }) Log.i(TAG, "plane: %s %s %.2f %.2f %.2f %.2f %.2f %.2f".format(
                     p.label, p.normal, p.centre.x, p.centre.y, p.centre.z, p.halfX, p.halfY, p.halfZ))
                 val standing = scene.viewer?.let { dev.roomtone.core.Point(it.x, it.y, it.z) }
-                runCatching { scene.draw(dev.roomtone.core.RoomFit.fit(planes, standing, Scan.walls, Scan.ground)) }
+                runCatching {
+                    val fitted = dev.roomtone.core.RoomFit.fit(planes, standing, Scan.walls, Scan.ground)
+                    Scan.uncorrected = dev.roomtone.core.Bands.SPEECH.map { dev.roomtone.core.Acoustics.arau(fitted.room, it) }.average().toFloat()
+                    val clap = Scan.calibrated
+                    if (clap != null) Log.i(TAG, "fit: corrected to a clap of %.2f s; shape alone gave %.2f s".format(clap.speechRt, Scan.uncorrected))
+                    scene.draw(if (clap == null) fitted else fitted.copy(room = dev.roomtone.core.Calibration.fit(fitted.room, clap)))
+                }
                     .onFailure { Log.w(TAG, "scene: could not draw the room", it); Scan.headline = "This room could not be fitted: no floor was found." }
                 fittedTo = n
                 break

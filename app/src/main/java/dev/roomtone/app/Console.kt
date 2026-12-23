@@ -97,9 +97,14 @@ fun Console() {
                 colors = ButtonDefaults.buttonColors(containerColor = if (Scan.page == Page.SETTINGS) Look.accent else Look.card, contentColor = Look.ink),
                 onClick = { Sfx.play(Sfx.Kind.PRESS); Scan.page = if (Scan.page == Page.SETTINGS) Page.DETAIL else Page.SETTINGS },
             ) {
-                Text("${Scan.walls.short()} walls · ${Scan.ground.short()} floor · ${Scan.use.label}", fontSize = 14.sp, fontWeight = FontWeight(600),
+                Text("${Scan.walls.short()} walls · ${Scan.ground.short()} floor · ${Scan.use.label}" + (if (Scan.calibrated != null) " · Corrected" else ""), fontSize = 14.sp, fontWeight = FontWeight(600),
                     color = if (Scan.page == Page.SETTINGS) Look.sheet else Look.ink)
             }
+            if (Scan.metrics != null) Button(
+                modifier = Modifier.clip(RoundedCornerShape(22.dp)).semantics { contentDescription = "Check the model against a real clap, using the microphone" },
+                colors = ButtonDefaults.buttonColors(containerColor = if (Scan.page == Page.CHECK) Look.accent else Look.card, contentColor = Look.ink),
+                onClick = { Sfx.play(Sfx.Kind.PRESS); Scan.page = if (Scan.page == Page.CHECK) Page.DETAIL else Page.CHECK },
+            ) { Text("Check with a clap", fontSize = 14.sp, fontWeight = FontWeight(600), color = if (Scan.page == Page.CHECK) Look.sheet else Look.ink) }
         }
 
         if (Scan.metrics == null) {
@@ -206,6 +211,7 @@ private fun Results(now: Metrics) {
     }
 
     if (Scan.page == Page.SETTINGS) { Settings(); return }
+    if (Scan.page == Page.CHECK) { Check(now); return }
     if (Scan.page == Page.POSITIONS && p != null) { Positions(p); return }
 
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -300,6 +306,76 @@ private fun Settings() {
         Scan.use = Use.entries[it]; Scan.proposal = null; Scan.page = Page.DETAIL
         Scan.scene?.show(emptyList())
     }
+}
+
+/** The model is an estimate; one clap through the microphone measures what the real room does. */
+@Composable
+private fun Check(now: Metrics) {
+    val ui = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Text("The numbers above are worked out from the room's shape. Clap once and Room Tone measures the real echo, to check them.", fontSize = 15.sp, fontWeight = FontWeight(600), color = Look.soft)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Button(
+            modifier = Modifier.clip(RoundedCornerShape(26.dp)).semantics { contentDescription = "Listen for one clap for four seconds" },
+            colors = ButtonDefaults.buttonColors(containerColor = if (Scan.listening) Look.card else Look.accent, contentColor = Look.sheet),
+            onClick = {
+                if (Scan.listening || Scan.playing || Scan.searching) return@Button
+                Scan.listening = true
+                ui.launch { try {
+                    if (!LaunchActivity.micGranted(context)) {
+                        if (!LaunchActivity.askMic(context)) { Scan.clapNote = "Room Tone could not ask for the microphone. Reopen the app."; return@launch }
+                        Scan.clapNote = "Allow the microphone to listen for a clap."
+                        var waited = 0
+                        while (!LaunchActivity.micGranted(context) && LaunchActivity.micAnswer != false && waited++ < 400) delay(300)
+                        if (!LaunchActivity.micGranted(context)) { Scan.clapNote = "Room Tone cannot listen without the microphone. Press the button to be asked again."; return@launch }
+                        delay(600)
+                    }
+                    Scan.clapNote = "Listening for ${Clap.SECONDS} seconds. Clap once, sharply."
+                    val heard = withContext(Dispatchers.Default) { Clap.listen() }
+                    if (heard.measured != null) { Scan.measured = heard.measured; Scan.clapNote = "" } else Scan.clapNote = heard.problem ?: "No reading."
+                } finally { Scan.listening = false; if (Scan.measured != null && Scan.clapNote.isEmpty()) Sfx.play(Sfx.Kind.DONE) } }
+            },
+        ) { Text(if (Scan.listening) "Listening…" else if (Scan.measured == null) "Listen for a clap" else "Listen again", fontSize = 17.sp, fontWeight = FontWeight(700), color = if (Scan.listening) Look.ink else Look.sheet) }
+        val m0 = Scan.measured
+        if (m0 != null && !Scan.listening) Button(
+            modifier = Modifier.clip(RoundedCornerShape(26.dp)).semantics { contentDescription = if (Scan.calibrated == null) "Correct the model to this measurement" else "Go back to the model from shape and materials alone" },
+            colors = ButtonDefaults.buttonColors(containerColor = Look.card, contentColor = Look.ink),
+            onClick = {
+                if (Scan.searching) return@Button
+                Sfx.play(Sfx.Kind.PRESS)
+                Scan.calibrated = if (Scan.calibrated == null) m0 else null
+                reread(); Scan.page = Page.CHECK
+            },
+        ) { Text(if (Scan.calibrated == null) "Use this measurement" else "Stop using it", fontSize = 16.sp, fontWeight = FontWeight(600), color = Look.ink) }
+        val note = Scan.clapNote.ifEmpty { if (Scan.measured?.clipped == true) "The clap overloaded the microphone, so this reading is approximate. Clap from further away." else "" }
+        if (note.isNotEmpty()) Text(note, fontSize = 16.sp, color = if (Scan.listening) Look.accent else Look.warn)
+    }
+    val m = Scan.measured ?: return
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column {
+            Text("Measured from the clap", fontSize = 14.sp, color = Look.soft)
+            Text("%.2f s".format(m.speechRt), fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.ink)
+        }
+        Column {
+            Text("Worked out from the shape", fontSize = 14.sp, color = Look.soft)
+            Text("%.2f s".format(if (Scan.calibrated == null) now.rt else Scan.uncorrected), fontSize = 30.sp, fontWeight = FontWeight(700), color = Look.soft)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("By pitch, low to high", fontSize = 14.sp, color = Look.soft)
+            Text(dev.roomtone.core.Decay.CENTRES.indices.joinToString("   ") { b ->
+                val hz = dev.roomtone.core.Decay.CENTRES[b]
+                (if (hz >= 1000) "${hz / 1000} kHz " else "$hz Hz ") + (if (m.rt[b].isNaN()) "too quiet" else "%.2f s".format(m.rt[b]))
+            }, fontSize = 15.sp, color = Look.ink)
+        }
+    }
+    val off = Math.round(kotlin.math.abs(now.rt - m.speechRt) / m.speechRt * 100f)
+    Text(
+        if (Scan.calibrated != null) "The model now starts from the measured echo; the difference is taken as absorption the headset cannot see." +
+            (if (Clap.emulated) " In the emulator that echo is your own room's." else "")
+        else if (Clap.emulated) "In the emulator the microphone hears the room your computer is in, not the room on screen: two different rooms. On a headset they are one room."
+        else if (off <= 15) "The model is within $off% of the measurement."
+        else "The model is $off% away from the measurement. Press Use this measurement to correct it.",
+        fontSize = 15.sp, color = if (Scan.calibrated != null) Look.good else if (Clap.emulated) Look.soft else if (off <= 15) Look.good else Look.warn)
 }
 
 private fun reread() {

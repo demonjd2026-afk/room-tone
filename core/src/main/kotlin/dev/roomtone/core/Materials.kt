@@ -23,6 +23,7 @@ enum class Material(val label: String, private vararg val alpha: Float) {
     DOOR("Wooden door", 0.14f, 0.10f, 0.06f, 0.08f, 0.10f, 0.10f),
     RUG("Thick rug", 0.02f, 0.06f, 0.14f, 0.37f, 0.60f, 0.65f),
     CURTAIN("Heavy curtain", 0.07f, 0.31f, 0.49f, 0.75f, 0.70f, 0.60f),
+    THIN_CURTAIN("Thin curtain", 0.03f, 0.04f, 0.11f, 0.17f, 0.24f, 0.35f),
     BEDDING("Bed and bedding", 0.20f, 0.40f, 0.60f, 0.70f, 0.70f, 0.70f),
     WOOD_FURNITURE("Wooden furniture", 0.15f, 0.11f, 0.10f, 0.07f, 0.06f, 0.07f),
     UPHOLSTERY("Upholstered seat", 0.30f, 0.40f, 0.50f, 0.60f, 0.60f, 0.60f),
